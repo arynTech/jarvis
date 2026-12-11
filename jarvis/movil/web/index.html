@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0b1016">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Jarvis">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icono-180.png">
+<link rel="icon" type="image/png" href="/icono-192.png">
+<link rel="stylesheet" href="/app.css">
+<title>Jarvis</title>
+<script src="/app.js" defer></script>
+</head>
+<body>
+<header class="barra">
+  <div class="marca"><span class="punto" aria-hidden="true"></span>Jarvis</div>
+  <div class="barra-der" id="barra-der"></div>
+</header>
+<main id="vista" class="vista" aria-live="polite">
+  <p class="cargando">Cargando…</p>
+</main>
+<nav class="pestanas oculto" id="pestanas" aria-label="Secciones">
+  <button type="button" data-pestana="inicio" class="activa"><span class="ico ico-inicio" aria-hidden="true"></span>Inicio</button>
+  <button type="button" data-pestana="avisos"><span class="ico ico-avisos" aria-hidden="true"></span>Avisos<span class="globo oculto" id="globo"></span></button>
+  <button type="button" data-pestana="seguridad"><span class="ico ico-seguridad" aria-hidden="true"></span>Seguridad</button>
+</nav>
+<div class="toast oculto" id="toast" role="status"></div>
+</body>
+</html>

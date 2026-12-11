@@ -1,0 +1,20 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Escribir Prueba</title></head><body><main>
+<h1>Publicar un vídeo</h1>
+<p id="estado">sin enviar</p>
+<form id="buscar" onsubmit="event.preventDefault(); document.getElementById('estado').textContent = 'buscado: ' + this.q.value;">
+  <input name="q" type="search" placeholder="Buscar en la página">
+</form>
+<label for="titulo">Título del vídeo</label> <input id="titulo" type="text" value="texto viejo">
+<!-- Como los editores de Instagram, TikTok o Meta: un contenteditable que solo se fía de los eventos de entrada -->
+<div id="pie" contenteditable="true" role="textbox" aria-label="Escribe un pie de foto"
+     style="min-height:60px;border:1px solid #888"></div>
+<p>Guardado del editor: <span id="espejo"></span></p>
+<textarea id="notas" placeholder="Notas para el equipo"></textarea>
+<div style="height:1500px"></div>
+<p id="abajo">Final de la página</p>
+<script>
+  // El «estado» del editor solo cambia con eventos de entrada de verdad (como React/Draft.js/Lexical)
+  const pie = document.getElementById('pie');
+  pie.addEventListener('input', e => { if (e.isTrusted) document.getElementById('espejo').textContent = pie.innerText; });
+</script>
+</main></body></html>

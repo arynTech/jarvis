@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root { --s1: #1C1C1E; --s2: #2C2C2E; --line: #27272A; --tx: #FAFAFA; --tx2: #A1A1AA; --cap: #8E8E93; }
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; -webkit-user-select: none;
+    font-family: Manrope, -apple-system, system-ui, sans-serif; color: var(--tx); cursor: default; }
+  #root { position: absolute; inset: 0; opacity: 0; transition: opacity .3s ease; }
+  #root.on { opacity: 1; }
+  svg#back { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .lab { position: absolute; display: flex; align-items: center; gap: 10px; height: 30px; min-width: 0; }
+  .lab .txt { min-width: 0; display: flex; align-items: baseline; gap: 8px; white-space: nowrap; }
+  .lab .name { font-weight: 800; font-size: 14px; flex: none; }
+  .lab .th { font-size: 13px; color: var(--tx2); font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+  .face { position: relative; flex: none; border-radius: 50%; background: var(--c); display: flex; align-items: center;
+    justify-content: center; gap: 5px; width: 28px; height: 28px; }
+  .face i { width: 4px; height: 6px; border-radius: 3px; background: #111; animation: look 3s ease-in-out infinite; }
+  .en_pausa .face { filter: grayscale(.85); } .en_pausa .face i { height: 1.6px; animation: none; }
+  @keyframes look { 0%,100% { transform: translateX(-2px) } 50% { transform: translateX(2px) } }
+  .dots { display: inline-flex; gap: 4px; align-items: center; height: 10px; flex: none; }
+  .dots i { width: 5px; height: 5px; border-radius: 50%; background: #fff; animation: wave 1.15s ease-in-out infinite; }
+  .dots i:nth-child(2) { animation-delay: .14s; } .dots i:nth-child(3) { animation-delay: .28s; }
+  @keyframes wave { 0%,60%,100% { transform: translateY(0); opacity: .35 } 30% { transform: translateY(-4px); opacity: 1 } }
+  .card { position: absolute; box-sizing: border-box; background: #000; border-radius: 26px; padding: 26px;
+    box-shadow: 0 24px 60px rgba(0,0,0,.35), inset 0 0 0 3px var(--c); display: flex; flex-direction: column; gap: 14px; overflow: hidden; }
+  .card .big { width: 52px; height: 52px; gap: 9px; } .card .big i { width: 7px; height: 10px; border-radius: 4px; }
+  .cap { font-size: 10.5px; letter-spacing: .09em; text-transform: uppercase; color: var(--cap); font-weight: 700; }
+  .thought { font-size: 17px; font-weight: 600; line-height: 1.4; }
+  .step { font-size: 13px; color: var(--tx2); font-weight: 600; background: var(--s1); border-radius: 14px; padding: 7px 12px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .note { font-size: 13px; color: var(--cap); font-weight: 500; margin-top: auto; }
+  #close { position: absolute; right: 24px; top: 20px; height: 38px; padding: 0 16px 0 14px; border-radius: 19px; border: 0;
+    background: var(--s1); color: var(--tx); font: 700 13px Manrope, -apple-system, sans-serif; display: flex; align-items: center; gap: 8px; cursor: pointer; }
+  #close:hover { background: var(--s2); }
+  #title { position: absolute; left: 28px; top: 26px; font-size: 13px; font-weight: 700; color: var(--tx2); }
+</style>
+</head>
+<body>
+<div id="root">
+  <svg id="back"><path id="dim" fill="rgba(0,0,0,.72)" fill-rule="evenodd"/><g id="frames"></g></svg>
+  <div id="title">Pantallas de tus agentes · clic fuera de las ventanas para volver</div>
+  <button id="close" onclick="cerrar()"><svg width="10" height="10" viewBox="0 0 10 10"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Cerrar</button>
+  <div id="tiles"></div>
+</div>
+<script>
+  const root = document.getElementById('root'), tilesEl = document.getElementById('tiles');
+  let state = { W: innerWidth, H: innerHeight, tiles: [] };
+  const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const dots = '<span class="dots"><i></i><i></i><i></i></span>';
+  const R = 10;  // esquinas de las ventanas del Mac
+  const cerrar = () => window.pywebview?.api?.cerrar?.();
+
+  function rr(x, y, w, h, r) {
+    return `M${x + r},${y}h${w - 2 * r}a${r},${r} 0 0 1 ${r},${r}v${h - 2 * r}a${r},${r} 0 0 1 -${r},${r}h-${w - 2 * r}a${r},${r} 0 0 1 -${r},-${r}v-${h - 2 * r}a${r},${r} 0 0 1 ${r},-${r}z`;
+  }
+  function render() {
+    const { W, H, tiles } = state;
+    const holes = tiles.filter(t => t.chrome);
+    document.getElementById('dim').setAttribute('d', `M0,0H${W}V${H}H0z` + holes.map(t => rr(t.x, t.y, t.w, t.h, R)).join(''));
+    document.getElementById('frames').innerHTML = holes.map(t =>
+      `<path d="${rr(t.x - 2, t.y - 2, t.w + 4, t.h + 4, R + 2)}" fill="none" stroke="${t.color}" stroke-width="3"/>`).join('');
+    tilesEl.innerHTML = tiles.map(t => {
+      const face = `<span class="face" style="--c:${t.color}"><i></i><i></i></span>`;
+      const label = `<div class="lab ${t.estado}" style="left:${t.x}px;top:${t.y - 38}px;width:${t.w}px">${face}
+        <div class="txt"><span class="name">${esc(t.nombre)}</span>${t.estado === 'trabajando' ? dots : ''}
+        <span class="th">${esc(t.titulo)} — ${esc(t.pensamiento || 'Empiezo con la tarea')}</span></div></div>`;
+      if (t.chrome) return label;
+      const steps = (t.pasos || []).slice(-3).map(p => `<div class="step">${esc(p)}</div>`).join('');
+      return label + `<div class="card ${t.estado}" style="--c:${t.color};left:${t.x}px;top:${t.y}px;width:${t.w}px;height:${t.h}px">
+        <span class="face big" style="--c:${t.color}"><i></i><i></i></span>
+        <div><div class="cap">Ahora mismo</div><div class="thought">${esc(t.pensamiento || 'Empiezo con la tarea')}</div></div>
+        ${steps}
+        <div class="note">${t.estado === 'en_pausa' ? 'Espera su turno: otro agente está usando el ratón.'
+          : esc(t.ventana || 'Trabaja sin ventana (comandos, apps).')}</div></div>`;
+    }).join('');
+  }
+  // clic en lo oscuro = volver (dentro de una ventana el clic es para Chrome)
+  document.getElementById('back').addEventListener('click', e => {
+    if (!state.tiles.some(t => t.chrome && e.clientX >= t.x && e.clientX <= t.x + t.w && e.clientY >= t.y && e.clientY <= t.y + t.h)) cerrar();
+  });
+  window.vista = {
+    show(data) { state = data; render(); requestAnimationFrame(() => root.classList.add('on')); },
+    update(list) {  // mismos agentes, textos nuevos
+      for (const a of list) { const t = state.tiles.find(x => x.num === a.num); if (t) Object.assign(t, { ...a, chrome: t.chrome, x: t.x, y: t.y, w: t.w, h: t.h }); }
+      render();
+    },
+    hide() { root.classList.remove('on'); },
+  };
+</script>
+</body>
+</html>

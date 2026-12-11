@@ -1,0 +1,26 @@
+# Dependencias de Jarvis en Windows (las de pyproject.toml sin las voces locales ni lo de macOS).
+# Voz: la gratuita (edge-tts) o ElevenLabs/OpenAI con clave y, si fallan, la voz de Windows. Kokoro y Piper no
+# van en esta versión.
+anthropic>=1.0
+rich>=13
+sounddevice>=0.5
+numpy>=1.26
+faster-whisper>=1.1
+python-dotenv>=1.0
+pywebview>=6
+openai>=1.60
+claude-agent-sdk>=0.2
+httpx>=0.27
+websockets>=13  # escriba: transcripción en streaming de ElevenLabs (opcional)
+pillow>=10
+lingua-language-detector>=2.1
+yt-dlp[default]>=2026.8
+pythonnet>=3
+tzdata  # husos horarios: Windows no los trae y zoneinfo los necesita
+pypdf>=5  # texto de los PDF de los proyectos (en el Mac lo saca Quartz)
+# web móvil privada (jarvis/movil): servidor, Face ID (passkeys) y avisos Web Push
+starlette>=0.40
+uvicorn>=0.30
+cryptography>=42
+webauthn>=3.0,<4
+edge-tts>=7  # la voz gratuita por defecto (neuronal, sin cuenta)

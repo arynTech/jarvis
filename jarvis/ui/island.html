@@ -1,0 +1,470 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root { --cyan: #5de4ff; --violet: #a78bfa; --orange: #ffb057;
+    --bg: #000; --s1: #1C1C1E; --s2: #2C2C2E; --line: #27272A; --tx: #FAFAFA; --tx2: #A1A1AA; --cap: #8E8E93;
+    --need: #FF9F0A; --ok: #4ADE80; --okbg: rgba(52,199,89,.16); --stop: #FF6961;
+    --spring: cubic-bezier(.3,1.25,.4,1); }
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
+    font-family: -apple-system, "SF Pro Text", system-ui, sans-serif; -webkit-user-select: none; cursor: default; }
+  #wrap { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; }
+  #pill { flex: none; margin-top: 6px; box-sizing: border-box; background: #09090b; color: #f5f5f7;
+    border-radius: 22px; box-shadow: 0 10px 30px rgba(0,0,0,.35), inset 0 0 0 1px rgba(255,255,255,.07);
+    width: 44px; height: 44px; padding: 0 16px; display: flex; align-items: center; overflow: hidden;
+    opacity: 0; transform: translateY(-10px) scale(.7);
+    transition: width .45s cubic-bezier(.2,.9,.25,1.08), height .45s cubic-bezier(.2,.9,.25,1.08),
+                opacity .25s ease, transform .45s cubic-bezier(.2,.9,.25,1.08), border-radius .45s; }
+  #pill.on { opacity: 1; transform: none; }
+
+  /* ---------------- voz (como siempre) ---------------- */
+  #voice { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; }
+  #orb { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--c, var(--cyan));
+    box-shadow: 0 0 10px var(--c, var(--cyan)); animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 50% { transform: scale(.65); opacity: .6; } }
+  canvas { flex: none; width: 150px; height: 28px; }
+  #label { flex: 1; min-width: 0; font-size: 13px; color: rgba(245,245,247,.72); white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis; }
+  #label.soft { color: rgba(245,245,247,.38); animation: breathe 1.8s ease-in-out infinite; }
+  @keyframes breathe { 50% { color: rgba(245,245,247,.2); } }
+  #pill.on.hover:not(.ag) { transform: scale(1.06); }
+  #x { display: none; flex: none; width: 24px; height: 24px; margin-right: -6px; padding: 0; border: 0;
+    border-radius: 50%; background: rgba(255,255,255,.13); color: #f5f5f7; cursor: pointer;
+    align-items: center; justify-content: center; transition: background .15s, transform .15s; }
+  #pill.hover:not(.ag) #x { display: flex; }
+  #x:hover { background: #ff5f57; transform: scale(1.08); }
+
+  /* ---------------- agentes ---------------- */
+  #agents { display: none; flex: none; align-items: center; gap: 8px; width: max-content; font-family: Manrope, -apple-system, system-ui, sans-serif; }
+  #pill.ag { background: var(--bg); padding: 0 5px; justify-content: center; border-radius: 22px; box-shadow: 0 24px 60px rgba(0,0,0,.35), inset 0 0 0 1px rgba(255,255,255,.06);
+    transition: width .5s var(--spring), height .5s var(--spring), opacity .25s ease, transform .5s var(--spring), border-radius .5s; }
+  #pill.ag #voice { display: none; }
+  #pill.ag #agents { display: flex; }
+  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+  button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  #avs { display: flex; gap: 2px; }
+  .av { position: relative; width: 34px; height: 34px; flex: none; border-radius: 50%;
+    transition: transform .3s var(--spring), opacity .3s; animation: popin .5s var(--spring) both; }
+  .av:hover, .av.hl { transform: scale(1.15); }
+  .av.sel { transform: scale(1.12); }
+  #avs.dim .av:not(.hl):not(.sel) { opacity: .5; }
+  @keyframes popin { from { transform: scale(.4); opacity: 0; } }
+  .av svg { position: absolute; inset: 0; }
+  .av .track { fill: none; stroke: rgba(255,255,255,.08); stroke-width: 2.5; }
+  .av .ring { fill: none; stroke: var(--c); stroke-width: 2.5; stroke-linecap: round; stroke-dasharray: 28 95;
+    transform-origin: 17px 17px; transform: rotate(-90deg); transition: stroke-dasharray .5s, stroke .3s; }
+  .av.trabajando .ring { animation: spin 2.4s linear infinite; }
+  @keyframes spin { from { transform: rotate(-90deg); } to { transform: rotate(270deg); } }
+  .av.en_pausa .ring { stroke: #71717A; stroke-dasharray: 34 95; }
+  .av.terminado .ring { stroke-dasharray: 95 0; }
+  .face { position: absolute; left: 6px; top: 6px; width: 22px; height: 22px; border-radius: 50%; background: var(--c);
+    display: flex; align-items: center; justify-content: center; gap: 4px; }
+  .face i { width: 3.5px; height: 5px; border-radius: 3px; background: #111; animation: blink 4.6s infinite; }
+  .trabajando .face i { animation: look 3s ease-in-out infinite; }
+  .en_pausa .face { filter: grayscale(.85); }
+  .en_pausa .face i { height: 1.6px; animation: none; }
+  .terminado .face i { width: 6px; height: 3px; background: none; border: 2px solid #111; border-bottom: 0;
+    border-radius: 6px 6px 0 0; animation: none; margin-top: 2px; }
+  @keyframes blink { 0%,92%,100% { transform: scaleY(1) } 95% { transform: scaleY(.1) } }
+  @keyframes look { 0%,100% { transform: translateX(-2px) } 50% { transform: translateX(2px) } }
+  #sum[hidden] { display: none; }
+  #micseg { display: none; align-items: center; gap: 2.5px; height: 32px; padding: 0 11px 0 9px; border-radius: 16px;
+    background: #0c2a33; animation: popin .35s var(--spring) both; }
+  #micseg svg { margin-right: 4px; }
+  #micseg u { width: 3px; height: 4px; border-radius: 2px; background: #5de4ff; transition: height .08s; }
+  .av.pendiente .face { background: #3a3a3c; }
+  .av.pendiente .ring { stroke: #8e8e93; animation: spin 1.2s linear infinite; }
+  .av.pendiente .dots i { width: 3px; height: 3px; }
+  .av .badge { position: absolute; right: -1px; top: -1px; width: 13px; height: 13px; border-radius: 50%; background: #fff;
+    display: flex; align-items: center; justify-content: center; animation: blinkfix .5s ease-in-out 4 alternate; }
+  .av.fix .face { animation: blinkfix .5s ease-in-out 4 alternate; }
+  @keyframes blinkfix { to { opacity: .35; } }
+  .sep { width: 1px; height: 22px; background: var(--line); flex: none; }
+  #sum { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; color: var(--tx); white-space: nowrap; padding: 0 4px; }
+  #sum .sub { color: var(--tx2); font-weight: 600; }
+  .dots { display: inline-flex; gap: 4px; align-items: center; height: 10px; }
+  .dots i { width: 5px; height: 5px; border-radius: 50%; background: #fff; animation: wave 1.15s ease-in-out infinite; }
+  .dots i:nth-child(2) { animation-delay: .14s; } .dots i:nth-child(3) { animation-delay: .28s; }
+  @keyframes wave { 0%,60%,100% { transform: translateY(0); opacity: .35 } 30% { transform: translateY(-4px); opacity: 1 } }
+  #scr { width: 32px; height: 32px; border-radius: 50%; background: var(--s1); display: flex; align-items: center;
+    justify-content: center; color: var(--tx); transition: background .2s, transform .3s var(--spring); flex: none; }
+  #scr:hover { background: var(--s2); transform: scale(1.06); }
+  #scr.on { background: #fff; color: #000; }
+
+  /* ---------------- paneles bajo la isla ---------------- */
+  #panel { margin-top: 8px; font-family: Manrope, -apple-system, system-ui, sans-serif; color: var(--tx); }
+  .card { box-sizing: border-box; background: var(--bg); border-radius: 26px; padding: 16px 18px;
+    box-shadow: 0 24px 60px rgba(0,0,0,.35), inset 0 0 0 1px rgba(255,255,255,.06);
+    animation: appear .4s cubic-bezier(.3,1.3,.5,1) both; }
+  @keyframes appear { from { opacity: 0; transform: translateY(-10px) scale(.98) } to { opacity: 1; transform: none } }
+  .hov { width: 290px; padding: 11px 14px 12px; border-radius: 20px; }
+  .hov .name { font-size: 13px; flex: none; }
+  .hov .meta { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .hov .thought { font-size: 13.5px; margin-top: 6px; line-height: 1.3; }
+  .tiny { position: relative; width: 18px; height: 18px; flex: none; }
+  .tiny .face { left: 0; top: 0; width: 18px; height: 18px; gap: 3px; }
+  .tiny .face i { width: 2.5px; height: 3.5px; }
+  .row { display: flex; align-items: center; gap: 10px; }
+  .name { font-weight: 800; font-size: 15px; }
+  .meta { font-size: 12.5px; color: var(--tx2); font-weight: 500; margin-top: 2px; }
+  .thought { font-size: 15px; font-weight: 600; line-height: 1.35; margin-top: 10px; color: var(--tx); }
+  .hint { font-size: 12px; color: var(--cap); margin-top: 10px; font-weight: 500; }
+  .cap { font-size: 10.5px; letter-spacing: .09em; text-transform: uppercase; color: var(--cap); font-weight: 700; }
+  .mini { position: relative; width: 30px; height: 30px; flex: none; }
+  .mini .face { left: 0; top: 0; width: 30px; height: 30px; }
+  .big { position: relative; width: 52px; height: 52px; flex: none; }
+  .big .face { left: 0; top: 0; width: 52px; height: 52px; gap: 9px; }
+  .big .face i { width: 7px; height: 10px; border-radius: 4px; }
+  .big.en_pausa .face i { height: 2.5px; }
+  .big.terminado .face i { width: 11px; height: 6px; border-width: 3px; }
+  .det { width: 700px; padding: 20px 22px; }
+  .det .thought { max-height: 170px; overflow-y: auto; }   /* un resultado largo no se sale de la isla */
+  .det .steps { max-height: 120px; overflow-y: auto; }
+  .chip { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 14px;
+    border-radius: 15px; background: var(--s1); font-size: 12.5px; font-weight: 700; white-space: nowrap; }
+  .chip.ok { background: var(--okbg); color: var(--ok); }
+  .chip.wait { color: var(--tx2); }
+  .x2 { width: 30px; height: 30px; border-radius: 50%; background: var(--s1); display: flex; align-items: center; justify-content: center; flex: none; }
+  .x2:hover { background: var(--s2); }
+  .cols { display: flex; gap: 18px; margin-top: 18px; }
+  .cols > div:first-child { flex: 1; min-width: 0; }
+  .side { width: 220px; flex: none; background: var(--s1); border-radius: 18px; padding: 14px; box-sizing: border-box; }
+  .side .where { font-size: 14px; font-weight: 700; margin-top: 6px; word-break: break-word; }
+  .steps { display: flex; flex-direction: column; gap: 6px; margin-top: 14px; }
+  .step { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--tx2); font-weight: 600;
+    background: var(--s1); border-radius: 14px; padding: 7px 12px; min-width: 0; }
+  .step span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .step.now { color: var(--tx); }
+  .step svg { flex: none; }
+  .btns { display: flex; gap: 10px; margin-top: 18px; }
+  .btn { height: 42px; border-radius: 21px; padding: 0 20px; background: var(--s1); font-weight: 700; font-size: 14px;
+    transition: background .2s, transform .2s; }
+  .btn:hover { background: var(--s2); }
+  .btn.main { background: #fff; color: #000; }
+  .btn.main:hover { background: #e9e9ea; }
+  .btn.red { color: var(--stop); }
+  .btn.red.sure { background: var(--stop); color: #000; }
+  .btn:disabled { opacity: .4; cursor: default; }
+  .done { width: 420px; display: flex; align-items: center; gap: 12px; padding: 12px 16px; }
+  .done .txt { flex: 1; min-width: 0; }
+  .done .res { font-size: 12.5px; color: var(--tx2); font-weight: 500; margin-top: 2px; overflow: hidden;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .clamp3 { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="pill">
+    <div id="voice"><div id="orb"></div><canvas id="wave" width="300" height="56"></canvas><div id="label"></div><button id="x" title="Parar" aria-label="Parar" onclick="stopAll()"><svg width="10" height="10" viewBox="0 0 10 10"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button></div>
+    <div id="agents">
+      <div id="avs"></div>
+      <div class="sep"></div>
+      <div id="sum" role="status" hidden></div>
+      <div id="micseg" aria-label="Te escucho"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#5de4ff" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><u></u><u></u><u></u><u></u><u></u><u></u><u></u></div>
+      <button id="scr" title="Ver sus pantallas" aria-label="Ver las pantallas de los agentes" onclick="api('pantallas')">
+        <svg width="15" height="15" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="1.5" y="2.5" width="6.5" height="5.5" rx="1.5"/><rect x="10" y="2.5" width="6.5" height="5.5" rx="1.5"/><rect x="1.5" y="10" width="6.5" height="5.5" rx="1.5"/><rect x="10" y="10" width="6.5" height="5.5" rx="1.5"/></svg>
+      </button>
+    </div>
+  </div>
+  <div id="panel"></div>
+</div>
+<script>
+  const pill = document.getElementById('pill'), label = document.getElementById('label'),
+        orb = document.getElementById('orb'),
+        cv = document.getElementById('wave'), ctx = cv.getContext('2d');
+  const N = 26; let levels = new Array(N).fill(0), shown = new Array(N).fill(0);
+  let mode = 'hidden', color = '#5de4ff', synthetic = false, hideTimer = null;
+  let baseW = 44, baseH = 44, hovered = false;
+
+  function apply() {  // tamaño real (con hueco para la X si el ratón está encima) y aviso a Python para detectarlo
+    if (mode === 'agents') return agSize();
+    const w = baseW + (hovered && mode !== 'hidden' ? 34 : 0);
+    pill.style.width = w + 'px'; pill.style.height = baseH + 'px';
+    window.pywebview?.api?.pill?.(w, baseH);
+  }
+  function size(w, h) { baseW = w; baseH = h; apply(); }
+  function stopAll() { window.pywebview?.api?.stop?.(); }
+  function setColor(c) { color = c; orb.style.setProperty('--c', c); }
+  function open() { clearTimeout(hideTimer); pill.classList.add('on'); }
+  function voiceMode() { pill.classList.remove('ag'); panel.innerHTML = ''; }
+
+  function draw() {
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    const bw = 6, gap = (cv.width - N * bw) / (N - 1), mid = cv.height / 2, t = performance.now() / 1000;
+    for (let i = 0; i < N; i++) {
+      let target = levels[i];
+      if (synthetic) target = 0.25 + 0.35 * Math.abs(Math.sin(t * 5 + i * 0.7)) * Math.abs(Math.sin(t * 1.7 + i));
+      if (mode === 'thinking') target = 0.12 + 0.1 * Math.sin(t * 4 - i * 0.45);
+      shown[i] += (target - shown[i]) * 0.35;
+      const h = Math.max(4, shown[i] * cv.height);
+      ctx.fillStyle = color; ctx.globalAlpha = 0.55 + 0.45 * shown[i];
+      ctx.beginPath(); ctx.roundRect(i * (bw + gap), mid - h / 2, bw, h, 3); ctx.fill();
+    }
+    requestAnimationFrame(draw);
+  }
+  requestAnimationFrame(draw);
+
+  function pushLevel(v) {  // RMS → 0..1 con curva suave (la voz normal ronda 0,01–0,1)
+    levels.shift(); levels.push(Math.min(1, Math.sqrt(Math.max(0, v) / 0.06)));
+  }
+
+  window.island = {
+    // Todo son caras: lo que hace Jarvis (la azul), los agentes y lo que se está repartiendo (gris). La voz solo se
+    // ve como antes cuando no hay ninguna cara: «Te escucho» al empezar, errores y avisos hablados sueltos.
+    listen() {
+      if (hasFaces()) { micOn = true; levels.fill(0); showAgents(); return; }  // la isla crece con el micro azul
+      voiceMode(); mode = 'listening'; synthetic = false; levels.fill(0); setColor('#5de4ff');
+      label.className = ''; label.textContent = 'Te escucho';
+      size(290, 44); open();
+    },
+    level(v) {
+      if (micOn) { pushLevel(v); drawMic(); return; }
+      if (mode === 'listening' || mode === 'speaking') pushLevel(v);
+    },
+    think() {  // Jarvis se pone con algo: su cara (sin «Pensando»)
+      micOn = false; jarvisTask = { label: 'Pensando', inicio: jarvisTask?.inicio || Date.now() }; showAgents();
+    },
+    tool(what) {
+      if (mode === 'speaking') return;
+      micOn = false; jarvisTask = { inicio: Date.now(), ...jarvisTask, label: what }; showAgents();
+    },
+    pending(on) {  // cara gris con puntos mientras se decide a quién va lo que has dicho
+      micOn = false; pendientes = Math.max(0, pendientes + (on ? 1 : -1));
+      if (hasFaces()) showAgents(); else if (mode === 'agents') reallyHide();
+    },
+    jarvisDone(text) {  // Jarvis ha acabado lo suyo: sonríe 3 s con lo que ha hecho (si no ha sido solo repartir)
+      if (jarvisTask && text) {
+        notices = notices.filter(n => n.num !== 1);
+        notices.push({ num: 1, nombre: 'Jarvis', color: '#5de4ff', estado: 'terminado', titulo: '', resultado: text,
+                       inicio: jarvisTask.inicio, fin: Date.now(), until: Date.now() + 3000 });
+        setTimeout(render, 3100);
+      }
+      jarvisTask = null;
+      if (mode === 'agents') render();
+    },
+    answer() {  // responde en voz: con caras no se cambia nada (el aviso ya dice qué ha hecho)
+      if (mode === 'agents' || hasFaces()) return;
+      voiceMode(); mode = 'speaking'; setColor('#ffb057'); levels.fill(0);
+      label.className = ''; label.textContent = '';
+      size(206, 44); open();
+    },
+    speaking(on, hasLevels) { synthetic = on && !hasLevels; if (!on) levels.fill(0); },
+    error(msg) {
+      micOn = false; jarvisTask = null;
+      voiceMode(); mode = 'error'; synthetic = false; setColor('#ff6b6b');
+      label.className = ''; label.textContent = msg; size(Math.min(560, 120 + msg.length * 7), 44); open();
+      hideTimer = setTimeout(() => island.hide(true), 4000);
+    },
+    finish(delayMs) {
+      if (mode === 'agents') return;  // con caras se recoge sola cuando no queda ninguna
+      hideTimer = setTimeout(() => island.hide(true), delayMs ?? 1800); },
+    hover(on) {
+      hovered = on; pill.classList.toggle('hover', on);
+      if (!on && mode === 'agents') { hoverNum = null; render(); }
+      apply();
+    },
+    hide(soft) {  // soft = recogida automática: si tienes el ratón encima, espera a que lo quites
+      if (micOn) { micOn = false; render(); return; }  // solo dejas de hablar: lo demás sigue
+      if (mode === 'agents') { jarvisTask = null; pendientes = 0; render(); return; }
+      if (soft && hovered) { hideTimer = setTimeout(() => island.hide(true), 800); return; }
+      if (hasFaces()) { showAgents(); return; }  // acaba la voz: vuelven las caras
+      reallyHide(); },
+    // ---- agentes (equipo.py): la lista entera cada vez que algo cambia
+    agents(list) { setAgents(list || []); },
+    vista(on) { document.getElementById('scr').classList.toggle('on', !!on); },
+    mouse(x, y) {  // dónde está el ratón dentro de la isla (lo manda overlay.py: el navegador no se entera)
+      if (mode !== 'agents') return;
+      const el = document.elementFromPoint(x, y);
+      const av = el && el.closest('.av'), inCard = el && el.closest('#panel .card.hov');
+      const n = av ? +av.dataset.num : (inCard ? hoverNum : null);
+      if (n !== hoverNum) { clearTimeout(leaveTimer); hoverNum = n; render(); }
+    },
+  };
+
+  function drawMic() {  // las barras del micro azul, con tu voz
+    const bars = document.querySelectorAll('#micseg u'), n = bars.length;
+    bars.forEach((u, i) => { u.style.height = Math.max(4, Math.round(4 + 14 * (levels[N - n + i] || 0))) + 'px'; });
+  }
+
+  function reallyHide() {
+    mode = 'hidden'; synthetic = false; hovered = false; pill.classList.remove('on', 'hover', 'ag');
+    panel.innerHTML = ''; selected = hoverNum = null; size(44, 44);
+    setTimeout(() => { if (mode === 'hidden') window.pywebview?.api?.island_hidden?.(); }, 450);
+  }
+
+  // =================================================================== agentes
+  const panel = document.getElementById('panel'), avs = document.getElementById('avs'), sum = document.getElementById('sum');
+  let agents = [], prevState = {}, notices = [], hoverNum = null, selected = null, sure = null, leaveTimer = null;
+  // Lo que hace el propio Jarvis: una cara más (la primera, en azul). Lo que se está repartiendo: caras grises.
+  let jarvisTask = null, micOn = false, pendientes = 0;
+  const caras = () => [
+    ...(jarvisTask ? [{ num: 1, nombre: 'Jarvis', color: '#5de4ff', oscuro: '#0e7490', estado: 'trabajando',
+      titulo: '', pensamiento: jarvisTask.label, pasos: [], ventana: '', inicio: jarvisTask.inicio, fin: 0,
+      resultado: '', chrome: false, principal: true }] : []),
+    ...agents,
+    ...(!jarvisTask && notices.some(n => n.num === 1 && n.until > Date.now())
+      ? [{ ...notices.find(n => n.num === 1), estado: 'terminado' }] : []),  // Jarvis sonriendo mientras dura su aviso
+    ...Array.from({ length: pendientes }, (_, i) => ({ num: -1 - i, nombre: 'Repartiendo', color: '#3a3a3c',
+      estado: 'pendiente', titulo: '', pensamiento: 'Lo estoy repartiendo…', pasos: [], inicio: Date.now(), fin: 0 }))];
+  const hasFaces = () => !!(agents.length || jarvisTask || pendientes || notices.some(n => n.until > Date.now()));
+  const api = (...a) => window.pywebview?.api?.agente?.(...a);
+  const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const voiceBusy = () => ['listening', 'thinking', 'speaking', 'error'].includes(mode);
+
+  function clock(a) {
+    const end = a.estado === 'terminado' && a.fin ? a.fin : Date.now();
+    const s = Math.max(0, Math.round((end - a.inicio) / 1000));
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  }
+  const estadoTxt = a => ({ trabajando: 'Trabajando', en_pausa: 'En pausa', terminado: 'Hecho' })[a.estado] || a.estado;
+  const dots = '<span class="dots"><i></i><i></i><i></i></span>';
+  const REFRESH = '<span class="badge"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="3" stroke-linecap="round"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg></span>';
+  const faceHTML = (a, cls = '') => `<span class="${cls} ${a.estado}" style="--c:${a.color}"><span class="face"><i></i><i></i></span></span>`;
+
+  function setAgents(list) {
+    for (const a of list) {  // recién terminado: aviso corto bajo la isla
+      if (a.estado === 'cancelada') a.estado = 'terminado', a.cancelada = true;
+      if (a.estado === 'terminado' && prevState[a.num] && prevState[a.num] !== 'terminado') {
+        notices = notices.filter(n => n.num !== a.num);
+        notices.push({ ...a, until: Date.now() + 3000 });
+        setTimeout(render, 3100);
+      }
+      prevState[a.num] = a.estado;
+    }
+    for (const k of Object.keys(prevState)) if (!list.some(a => String(a.num) === k)) delete prevState[k];
+    agents = list;
+    if (selected != null && !caras().some(a => a.num === selected)) selected = null;
+    if (mode === 'listening' && list.length) { micOn = true; showAgents(); return; }  // sigue escuchando, con caras
+    if (voiceBusy()) return;                    // hablando o un error: las caras esperan su turno
+    if (hasFaces()) showAgents();
+    else if (mode === 'agents') reallyHide();
+  }
+
+  function showAgents() { clearTimeout(hideTimer); mode = 'agents'; pill.classList.add('ag', 'on'); render(); }
+
+  function render() {
+    if (mode !== 'agents') return;
+    notices = notices.filter(n => n.until > Date.now());
+    if (!hasFaces() && !micOn) { reallyHide(); return; }
+    document.getElementById('micseg').style.display = micOn ? 'flex' : 'none';
+    const conAgentes = agents.length > 0;  // el botón de pantallas solo si hay agentes que ver
+    document.getElementById('scr').style.display = !micOn && conAgentes ? 'flex' : 'none';
+    document.querySelector('#agents .sep').style.display = micOn || conAgentes ? '' : 'none';
+    // fila de caras (se rehace solo si cambia quién está o su estado, para no cortar las animaciones)
+    const key = caras().map(a => a.num + a.estado + (a.corregido ? 'f' : '')).join('|');
+    if (avs.dataset.key !== key) {
+      avs.dataset.key = key;
+      avs.innerHTML = caras().map(a => `<button class="av ${a.estado}${a.corregido ? ' fix' : ''}" data-num="${a.num}" style="--c:${a.color}"
+          aria-label="${esc(a.nombre)}: ${esc(a.pensamiento || a.titulo)}">
+          <svg viewBox="0 0 34 34"><circle class="track" cx="17" cy="17" r="15"/><circle class="ring" cx="17" cy="17" r="15"/></svg>
+          <span class="face">${a.estado === 'pendiente' ? dots : '<i></i><i></i>'}</span>${a.corregido ? REFRESH : ''}</button>`).join('');
+      avs.querySelectorAll('.av').forEach(b => {
+        const n = +b.dataset.num;
+        b.onmouseenter = b.onfocus = () => { clearTimeout(leaveTimer); hoverNum = n; render(); };
+        b.onmouseleave = b.onblur = () => { leaveTimer = setTimeout(() => { hoverNum = null; render(); }, 180); };
+        b.onclick = () => api('abrir', n);  // clic en una cara: abre la ventana de Jarvis (la ficha sale pasando el ratón)
+      });
+    }
+    avs.querySelectorAll('.av').forEach(b => {
+      b.classList.toggle('hl', +b.dataset.num === hoverNum); b.classList.toggle('sel', +b.dataset.num === selected);
+    });
+    avs.classList.toggle('dim', hoverNum != null || selected != null);
+    const working = agents.filter(a => a.estado !== 'terminado').length, paused = agents.filter(a => a.estado === 'en_pausa').length;
+    sum.innerHTML = '';  // sin «2 en marcha»: las caras ya dicen cuántos hay
+    renderPanel();
+    agSize();
+  }
+
+  function renderPanel() {
+    const a = caras().find(x => x.num === selected), h = caras().find(x => x.num === hoverNum);
+    let html = '';
+    if (a) html = detailHTML(a);
+    else if (h) html = `<div class="card hov" data-k="h${h.num}">
+        <div class="row" style="gap:8px">${faceHTML(h, 'tiny')}<span class="name">${esc(h.nombre)}</span>
+        <span class="meta" style="margin:0" data-clock="${h.num}">${esc(h.titulo)} · ${clock(h)}</span></div>
+        <div class="thought clamp3">${esc(h.estado === 'terminado' ? h.resultado : (h.pensamiento || 'Empiezo con la tarea'))}</div></div>`;
+    else if (notices.length) {
+      const n = notices[notices.length - 1];
+      html = `<div class="card done" data-k="n${n.num}">${faceHTML({ ...n, estado: 'terminado' }, 'mini')}
+        <div class="txt"><div class="name">${esc(n.nombre)} ${n.cancelada ? 'lo ha dejado' : 'ha terminado'}</div>
+        <div class="res">${n.titulo ? esc(n.titulo) + ' — ' : ''}${esc((n.resultado || 'Hecho.').split('\n')[0])}</div></div></div>`;
+    }
+    // no reconstruir si es el mismo panel: solo refrescar el reloj (si no, la animación de entrada se repetiría)
+    const k = html.match(/data-k="([^"]+)"/)?.[1] || '';
+    if (panel.dataset.k === k && k && !k.startsWith('d')) {
+      const fresh = document.createElement('div'); fresh.innerHTML = html;
+      panel.firstElementChild.innerHTML = fresh.firstElementChild.innerHTML;
+    } else if (panel.dataset.k === k && k.startsWith('d')) {
+      const fresh = document.createElement('div'); fresh.innerHTML = html;
+      panel.firstElementChild.innerHTML = fresh.firstElementChild.innerHTML; bindDetail();
+    } else { panel.dataset.k = k; panel.innerHTML = html; bindDetail(); }
+  }
+
+  const check = c => `<svg width="14" height="14" viewBox="0 0 14 14"><circle cx="7" cy="7" r="7" fill="${c}"/><path d="M4 7.2l2 2 4-4.4" stroke="#000" stroke-width="1.7" fill="none" stroke-linecap="round"/></svg>`;
+  function detailHTML(a) {
+    const done = a.estado === 'terminado';
+    const steps = (a.pasos || []).map((p, i, arr) => {
+      const now = !done && i === arr.length - 1;
+      return `<div class="step ${now ? 'now' : ''}">${now ? dots : check(a.color)}<span>${esc(p)}</span></div>`;
+    }).join('');
+    const chip = done ? `<span class="chip ok">Hecho</span>` : a.estado === 'en_pausa' ? `<span class="chip wait">En pausa</span>`
+                      : `<span class="chip">Trabajando ${dots}</span>`;
+    return `<div class="card det" data-k="d${a.num}">
+      <div class="row" style="gap:14px">${faceHTML(a, 'big')}
+        <div style="min-width:0"><div class="name" style="font-size:18px">${esc(a.titulo || a.nombre)}</div>
+        <div class="meta" data-clock="${a.num}">${esc(a.nombre)} · el ${a.num} · ${clock(a)}</div></div>
+        ${chip}<button class="x2" data-act="cerrar" aria-label="Cerrar"><svg width="10" height="10" viewBox="0 0 10 10"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button></div>
+      <div class="cols"><div>
+        <div class="cap">${done ? 'Resultado' : 'Ahora mismo'}</div>
+        <div class="thought" style="margin-top:6px">${esc(done ? a.resultado : (a.pensamiento || 'Empiezo con la tarea'))}</div>
+        ${steps ? `<div class="steps">${steps}</div>` : ''}
+      </div><div class="side"><div class="cap">Dónde trabaja</div>
+        <div class="where">${esc(a.ventana || (a.chrome ? 'Su ventana de Chrome' : 'Sin pantalla: comandos y apps'))}</div>
+        <div class="meta" style="margin-top:8px">${a.chrome ? 'Pulsa «Ver su pantalla» para verlo en directo.' : 'Aún no ha abierto ninguna web.'}</div></div></div>
+      <div class="btns">
+        ${done ? `<button class="btn main" data-act="cerrar">Listo</button>`
+               : `${a.principal ? '' : '<button class="btn main" data-act="ver">Ver su pantalla</button>'}
+                  <button class="btn red ${sure === a.num ? 'sure' : ''}" data-act="detener">${sure === a.num ? '¿Seguro? Pulsa otra vez' : 'Detener'}</button>`}
+      </div></div>`;
+  }
+  function bindDetail() {
+    panel.querySelectorAll('[data-act]').forEach(b => b.onclick = () => {
+      const act = b.dataset.act, n = selected;
+      if (act === 'cerrar') { selected = null; sure = null; render(); api('suelta', 0); return; }
+      if (act === 'detener' && sure !== n) { sure = n; render(); return; }
+      if (act === 'detener') { sure = null; selected = null; api('detener', n); render(); return; }
+      if (act === 'ver') { api('ver', n); }
+    });
+    if (panel.firstElementChild) panel.firstElementChild.onmouseenter = () => clearTimeout(leaveTimer);
+    if (panel.firstElementChild && !selected) panel.firstElementChild.onmouseleave = () => { leaveTimer = setTimeout(() => { hoverNum = null; render(); }, 180); };
+  }
+
+  function agSize() {  // tamaño de la isla con caras + el del panel de debajo, para que Python sepa dónde está el ratón
+    // offsetWidth (no getBoundingClientRect): mientras la isla entra está a escala .7 y saldría estrecha y torcida.
+    // 5 px de negro a cada lado, igual que arriba y abajo (44 − 34): con una cara, círculo perfecto.
+    const w = document.getElementById('agents').offsetWidth + 10;
+    pill.style.width = w + 'px'; pill.style.height = '44px';
+    const p = panel.firstElementChild;
+    const pw = p ? p.offsetWidth : 0, ph = p ? p.offsetHeight + 8 : 0;
+    window.pywebview?.api?.pill?.(Math.max(w, pw), 44 + ph);
+  }
+
+  setInterval(() => {  // relojes y avisos que caducan
+    if (mode !== 'agents') return;
+    if (notices.length && notices.some(n => n.until <= Date.now())) { render(); return; }
+    panel.querySelectorAll('[data-clock]').forEach(el => {
+      const a = caras().find(x => x.num === +el.dataset.clock); if (!a) return;
+      el.textContent = el.textContent.replace(/\d+:\d\d$/, clock(a));
+    });
+  }, 1000);
+  // la letra Manrope llega tarde y los textos cambian de ancho: la isla se reajusta sola
+  new ResizeObserver(() => { if (mode === 'agents') agSize(); }).observe(document.getElementById('agents'));
+  new ResizeObserver(() => { if (mode === 'agents') agSize(); }).observe(panel);
+  document.fonts?.ready?.then(() => { if (mode === 'agents') agSize(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && selected != null) { selected = null; render(); } });
+</script>
+</body>
+</html>

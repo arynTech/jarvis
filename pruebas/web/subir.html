@@ -1,0 +1,10 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Subir</title></head><body><main>
+<p>Fuentes:</p><ul id="lista"></ul>
+<button id="b">Subir archivos</button>
+<script>
+document.getElementById('b').addEventListener('click', () => {
+  const i = document.createElement('input'); i.type = 'file'; i.multiple = true;
+  i.onchange = () => { for (const f of i.files) { const li = document.createElement('li'); li.textContent = f.name; document.getElementById('lista').appendChild(li); } };
+  i.click();
+});
+</script></main></body></html>

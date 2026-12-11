@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "Jarvis",
+  "version": "0.2.1",
+  "description": "Deja que Jarvis use este Chrome en segundo plano, en su propio grupo de pestañas, sin mover el ratón.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAm3JVJXGnZlVJoViLOE0wdtvya6kWcBlU6sIRdHaGMxg3tmfeDKenzKkeZcFPz2f9ZZSy0AZsev0WG6GRvtbTNJKL36jJkRanMrO/h/YeyzveIt/ChEMhcreJ17i7f1l90pXs37HVzxXaEYDD8XglyvGXaneEVJpYyMyxUzH8Ru49PVYriKjdKrPiruicmdxY7quHpMhr3GJtRpcUXk4rt4mslo496finQ4HJwK/kzfZTp5urPsav8bzTrKnChcttjoyFmyTs/qZCjoSmXid0J5Ff8Fbl078PMe3oWnb2Q2yqr7DBbg7RPL9X/tvcbTgDoYNhtWwfH6wFnoht3S6oDQIDAQAB",
+  "minimum_chrome_version": "116",
+  "permissions": ["debugger", "tabs", "tabGroups", "alarms", "storage", "identity", "identity.email"],
+  "host_permissions": ["http://127.0.0.1/*"],
+  "background": {"service_worker": "background.js"},
+  "icons": {"128": "icon.png"},
+  "action": {"default_title": "Jarvis", "default_icon": {"128": "icon.png"}}
+}

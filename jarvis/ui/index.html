@@ -1,0 +1,1189 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jarvis</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@300..700&family=Geist+Mono:wght@400;500&display=swap">
+<style>
+/* ============================================================
+   JARVIS · Diseño "Porcelana 1E"
+   Estados: idle (reposo) · listening (escuchando) · thinking (pensando) · speaking (hablando)
+   Python manda eventos con window.jarvisEvent({type, ...}); la página le llama con pywebview.api.*
+   (la versión anterior de la interfaz está en index-anterior.html)
+   ============================================================ */
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden}
+body{background:#ECECEA;font-family:'Geist',ui-sans-serif,system-ui,-apple-system,sans-serif;color:#1A1A1C;-webkit-font-smoothing:antialiased;-webkit-user-select:none;user-select:none}
+button{font:inherit;color:inherit}
+/* barras de desplazamiento finas y sin fondo */
+::-webkit-scrollbar{width:8px;height:8px;background:transparent}
+::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:transparent}
+::-webkit-scrollbar-thumb{background:rgba(0,0,0,.12);border-radius:8px;border:2px solid transparent;background-clip:padding-box}
+::-webkit-scrollbar-thumb:hover{background-color:rgba(0,0,0,.22)}
+
+/* --- Colores por estado (escuchando comparte el verde azulado del reposo) --- */
+.app[data-state="idle"],
+.app[data-state="listening"]{--acc:#1B8278;--glow:rgba(60,190,175,.16);--sphere:#1E9C90}
+.app[data-state="thinking"]{--acc:#5B3FE0;--glow:rgba(120,90,255,.16);--sphere:#6E50E8}
+.app[data-state="speaking"]{--acc:#D9561A;--glow:rgba(255,130,70,.16);--sphere:#E2661F}
+
+.app{height:100vh;display:flex;gap:12px;padding:12px}
+.panel{background:#fff;border-radius:20px;box-shadow:0 0 0 1px rgba(0,0,0,.045),0 1px 2px rgba(0,0,0,.04)}
+
+/* --- Columna izquierda --- */
+.side{flex:0 0 260px;padding:16px 14px 20px;display:flex;flex-direction:column;gap:22px;overflow:hidden}
+.label{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#6B6B70;padding:0 6px}
+.row{display:flex;align-items:center;justify-content:space-between}
+.icon-btn{width:28px;height:28px;border:0;background:transparent;border-radius:8px;display:grid;place-items:center;color:#6B6B70;cursor:pointer}
+.icon-btn:hover{background:#F2F2F0;color:#1A1A1C}
+.evs{display:flex;flex-direction:column;margin-top:8px;max-height:126px;overflow:auto}
+.ev{display:flex;gap:12px;align-items:baseline;padding:7px 6px}
+.ev-t{font-family:'Geist Mono',ui-monospace,monospace;font-size:11.5px;color:#6B6B70;min-width:38px;flex:none;white-space:nowrap}
+.ev-n{font-size:13px;font-weight:500;line-height:1.35}
+.empty{font-size:12.5px;color:#8A8A90;padding:7px 6px}
+.chats{display:flex;flex-direction:column;gap:2px;margin-top:8px;overflow:auto;min-height:0;flex:1}
+.chat{display:block;width:100%;text-align:left;border:0;background:transparent;padding:9px 8px;border-radius:12px;cursor:pointer}
+.chat:hover{background:#F6F6F4}
+.chat.on{background:#F1F1EF}
+.chat-n{font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chat-m{font-size:11.5px;color:#6B6B70;margin-top:2px}
+/* Programado: tareas que hará solo y avisos (lo que no es del calendario) */
+.sched-sec{flex:0 1 auto;min-height:0;display:flex;flex-direction:column}
+.sched{display:flex;flex-direction:column;margin-top:8px;overflow:auto;min-height:0;max-height:168px}
+.sc{display:flex;gap:12px;align-items:flex-start;padding:7px 6px;border-radius:10px;position:relative;transition:opacity .25s}
+.sc:hover,.sc:focus-within{background:#F6F6F4}
+.sc .ev-t{padding-top:1px}
+.sc-b{flex:1;min-width:0}
+.sc-n{font-size:13px;font-weight:500;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.sc-m{font-size:11.5px;color:#6B6B70;margin-top:2px;line-height:1.35}
+.sc-m svg{color:#8A8A90;vertical-align:-1px;margin-right:4px}
+.sc-a{position:absolute;right:4px;top:5px;display:flex;gap:2px;opacity:0;transition:opacity .15s;background:#F6F6F4;border-radius:8px}
+.sc:hover .sc-a,.sc:focus-within .sc-a,.sc.arm .sc-a{opacity:1}
+.sc-a button{height:24px;min-width:24px;border:0;background:transparent;border-radius:7px;display:grid;place-items:center;color:#6B6B70;cursor:pointer;padding:0}
+.sc-a button:hover{background:#EAEAE7;color:#1A1A1C}
+.sc-a .sc-x span{display:none}
+.sc.arm .sc-x{background:#FDECEA;color:#B42318;padding:0 9px;font-size:12px;font-weight:500}
+.sc.arm .sc-x span{display:inline}
+.sc.arm .sc-x svg{display:none}
+.sc.gone{opacity:.35;pointer-events:none}
+
+/* Buscador (abre la ventana ⌘K) */
+.search{display:flex;align-items:center;gap:9px;width:100%;height:38px;padding:0 7px 0 12px;border:0;border-radius:12px;background:#F4F4F2;color:#6B6B70;font-size:13px;cursor:pointer;box-shadow:inset 0 0 0 1px rgba(0,0,0,.035);flex:none;transition:background .15s,color .15s}
+.search:hover{background:#EEEEEB;color:#3A3A3E}
+.search span{flex:1;text-align:left}
+.search kbd{margin:0}
+/* Proyectos, siempre a la vista */
+.proj-sec{flex:0 1 auto;min-height:0;display:flex;flex-direction:column}
+.projs{display:flex;flex-direction:column;gap:2px;margin-top:8px;overflow:auto;min-height:0;max-height:188px}
+.chats-sec{min-height:96px;flex:1;display:flex;flex-direction:column}
+#chatsLabel{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.pic{width:30px;height:30px;border-radius:9px;background:#1A1A1C;color:#fff;display:grid;place-items:center;flex:none}
+.proj-b{min-width:0;flex:1}
+.proj-b>span{display:block}
+.proj-b .chat-m{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.proj{position:relative;border-radius:12px}
+.proj:hover{background:#F6F6F4}
+.proj.on{background:#F1F1EF}
+.proj-main{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:0;background:transparent;padding:7px 8px;border-radius:12px;cursor:pointer}
+.proj .pic{width:28px;height:28px;border-radius:8px;background:#EDEDEA;color:#3A3A3E}
+.proj.on .pic{background:#1A1A1C;color:#fff}
+.proj-acts{position:absolute;right:4px;top:50%;transform:translateY(-50%);display:flex;opacity:0;border-radius:9px;background:#F6F6F4;transition:opacity .15s}
+.proj.on .proj-acts{background:#F1F1EF}
+.proj:hover .proj-acts,.proj:focus-within .proj-acts{opacity:1}
+.proj-acts .icon-btn:hover{background:#E6E6E3}
+/* arriba, junto al nombre: en qué proyecto estás (pulsar = editarlo; × = salir) */
+.where{display:flex;align-items:center;gap:10px;min-width:0}
+.crumb{display:inline-flex;align-items:center;height:28px;border-radius:999px;background:#F1F1EF;max-width:240px;min-width:0}
+.crumb-n{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 4px 0 10px;border:0;background:transparent;font-size:12.5px;font-weight:500;color:#3A3A3E;cursor:pointer;min-width:0;border-radius:999px}
+.crumb-n span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.crumb-n svg{flex:none}
+.crumb-n:hover{color:#1A1A1C}
+.crumb-x{width:22px;height:22px;margin-right:3px;border:0;background:transparent;border-radius:50%;display:grid;place-items:center;color:#8A8A90;cursor:pointer;flex:none}
+.crumb-x:hover{background:#E2E2DF;color:#1A1A1C}
+
+/* --- Editor de un proyecto --- */
+.sheet{border:0;padding:0;border-radius:22px;width:min(600px,calc(100vw - 48px));max-height:calc(100vh - 48px);background:#fff;color:#1A1A1C;box-shadow:0 0 0 1px rgba(0,0,0,.06),0 30px 80px -20px rgba(20,20,30,.35);overflow:hidden}
+.sheet[open]{display:flex;flex-direction:column;animation:sheetIn .22s cubic-bezier(.2,.8,.2,1)}
+.sheet::backdrop{background:rgba(236,236,234,.6);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.sheet-in{display:flex;flex-direction:column;min-height:0;flex:1;margin:0}
+.sheet input,.sheet textarea{-webkit-user-select:text;user-select:text}
+.sh-head{display:flex;align-items:center;gap:12px;padding:20px 16px 2px 22px}
+.sh-name{flex:1;min-width:0;border:0;outline:0;font:inherit;font-size:21px;font-weight:600;letter-spacing:-.02em;background:transparent;color:#1A1A1C;padding:2px 0}
+.sh-name::placeholder,.sh-desc::placeholder{color:#A3A3A8}
+.sh-desc{border:0;outline:0;font:inherit;font-size:13.5px;color:#6B6B70;background:transparent;margin:0 22px 0 64px;padding:2px 0}
+.sh-body{overflow:auto;padding:16px 22px 8px;display:flex;flex-direction:column;gap:22px;min-height:0}
+.fld .row{margin-bottom:6px}
+.fld>.label{display:block;margin-bottom:8px;padding:0}
+.fld textarea{display:block;width:100%;resize:vertical;border:0;outline:0;font:inherit;font-size:13.5px;line-height:1.5;color:#1A1A1C;background:#F6F6F4;border-radius:14px;padding:11px 14px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.04);transition:background .15s,box-shadow .15s}
+.fld textarea::placeholder,.addref input::placeholder{color:#8A8A90}
+.fld textarea:focus,.addref input:focus{background:#fff;box-shadow:inset 0 0 0 1px rgba(0,0,0,.16),0 0 0 3px rgba(26,26,28,.06)}
+.lst{display:flex;flex-direction:column}
+.lst .empty{padding:2px 0 4px;line-height:1.45}
+.it{display:flex;align-items:center;gap:10px;padding:6px 6px 6px 4px;border-radius:10px}
+.it:hover{background:#F6F6F4}
+.it-ic{width:28px;height:28px;border-radius:8px;background:#F1F1EF;display:grid;place-items:center;color:#6B6B70;flex:none}
+.it-b{min-width:0;flex:1}
+.it-n{font-size:13px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.it-m{font-size:11.5px;color:#6B6B70;margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.it-m.warn{color:#9A6700}
+.it .icon-btn{opacity:0;transition:opacity .15s}
+.it:hover .icon-btn,.it:focus-within .icon-btn{opacity:1}
+.it .icon-btn:hover{background:#EAEAE7}
+.addref{display:flex;gap:8px;margin-top:6px}
+.addref input{flex:1;min-width:0;height:36px;border:0;outline:0;font:inherit;font-size:13px;background:#F6F6F4;border-radius:10px;padding:0 12px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.04);transition:background .15s,box-shadow .15s}
+.btn-sm{height:36px;padding:0 14px;border:0;border-radius:10px;background:#F1F1EF;font-size:12.5px;font-weight:500;cursor:pointer;flex:none}
+.btn-sm:hover{background:#E8E8E5}
+.lnk{border:0;background:transparent;font-size:12.5px;font-weight:500;color:#3A3A3E;padding:4px 8px;border-radius:8px;cursor:pointer;display:inline-flex;align-items:center;gap:5px}
+.lnk:hover{background:#F2F2F0;color:#1A1A1C}
+.sh-foot{display:flex;align-items:center;gap:6px;padding:12px 16px 14px 16px;border-top:1px solid #EFEFEC}
+.sh-saved{flex:1;font-size:12px;color:#8A8A90;text-align:right;padding-right:6px}
+.btn{height:36px;padding:0 20px;border:0;border-radius:999px;background:#1A1A1C;color:#fff;font-size:13px;font-weight:500;cursor:pointer}
+.btn:hover{background:#2E2E32}
+.danger{border:0;background:transparent;font-size:12.5px;font-weight:500;color:#B42318;padding:6px 10px;border-radius:8px;cursor:pointer}
+.danger:hover,.danger.arm{background:#FDECEA}
+.btn:disabled{opacity:.35;cursor:default}
+/* Nuevo proyecto (como el de Claude) */
+.newproj{width:min(520px,calc(100vw - 48px))}
+.np{display:flex;flex-direction:column;padding:24px 24px 18px;margin:0}
+.np h2{font-size:20px;font-weight:600;letter-spacing:-.02em;margin:0 0 18px}
+.np label{font-size:13px;font-weight:500;color:#3A3A3E;margin:0 0 8px}
+.np input,.np textarea{display:block;width:100%;border:0;outline:0;font:inherit;font-size:14px;line-height:1.5;color:#1A1A1C;background:#F6F6F4;border-radius:12px;padding:10px 13px;margin:0 0 18px;resize:none;box-shadow:inset 0 0 0 1px rgba(0,0,0,.04);transition:background .15s,box-shadow .15s}
+.np input::placeholder,.np textarea::placeholder{color:#8A8A90}
+.np input:focus,.np textarea:focus{background:#fff;box-shadow:inset 0 0 0 1px rgba(0,0,0,.16),0 0 0 3px rgba(26,26,28,.06)}
+.np-foot{display:flex;justify-content:flex-end;gap:8px}
+.np-foot .btn-sm{height:36px;border-radius:999px;padding:0 16px}
+/* Buscador de chats y proyectos (⌘K) */
+.finder{width:min(620px,calc(100vw - 48px));max-height:min(560px,calc(100vh - 110px));margin:11vh auto auto}
+.fd-top{display:flex;align-items:center;gap:10px;padding:15px 16px 15px 18px;border-bottom:1px solid #EFEFEC;color:#8A8A90;flex:none}
+.fd-top input{flex:1;min-width:0;border:0;outline:0;font:inherit;font-size:16px;background:transparent;color:#1A1A1C}
+.fd-top input::placeholder{color:#A3A3A8}
+.fd-top kbd{margin:0}
+.fd-res{overflow:auto;padding:6px 8px 8px;min-height:0;flex:1}
+.fd-h{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#8A8A90;padding:12px 10px 6px}
+.fr{display:flex;align-items:center;gap:12px;width:100%;border:0;background:transparent;text-align:left;padding:8px 10px;border-radius:12px;cursor:pointer}
+.fr.sel{background:#F1F1EF}
+.fr-ic{width:30px;height:30px;border-radius:9px;background:#F1F1EF;color:#3A3A3E;display:grid;place-items:center;flex:none}
+.fr.sel .fr-ic{background:#E5E5E2}
+.fr.is-proj .fr-ic{background:#1A1A1C;color:#fff}
+.fr-b{flex:1;min-width:0}
+.fr-n{display:block;font-size:13.5px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fr-m{display:block;font-size:12px;color:#6B6B70;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fr-w{font-size:11.5px;color:#8A8A90;flex:none;font-variant-numeric:tabular-nums}
+.fr mark{background:rgba(255,196,0,.3);color:inherit;border-radius:3px}
+.fd-empty{padding:30px 12px;text-align:center;font-size:13px;color:#8A8A90;line-height:1.5}
+.fd-foot{display:flex;gap:16px;padding:10px 18px;border-top:1px solid #EFEFEC;font-size:11.5px;color:#8A8A90;flex:none}
+.fd-foot kbd{margin-right:4px}
+@keyframes sheetIn{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:none}}
+
+/* --- Centro --- */
+.stage{flex:1;min-width:0;display:flex;flex-direction:column;position:relative;overflow:hidden;padding:16px 20px 18px}
+.stage::before{content:'';position:absolute;left:50%;top:42%;width:680px;height:680px;transform:translate(-50%,-50%);background:radial-gradient(closest-side,var(--glow),rgba(255,255,255,0));pointer-events:none;transition:background .6s}
+.stage>*{position:relative}
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.brand{font-size:14px;font-weight:600;display:flex;align-items:center;gap:8px}
+.brand i{width:14px;height:14px;border-radius:50%;background:radial-gradient(circle,var(--sphere) 1.2px,transparent 1.6px) 0 0/4px 4px;box-shadow:0 0 0 1px color-mix(in oklab,var(--sphere) 35%,transparent)}
+.status{display:inline-flex;align-items:center;gap:8px;height:30px;padding:0 13px;border-radius:999px;background:rgba(255,255,255,.8);box-shadow:0 0 0 1px rgba(0,0,0,.06);font-size:12.5px;font-weight:500}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--acc);box-shadow:0 0 0 3px color-mix(in oklab,var(--acc) 18%,transparent);transition:background .4s}
+.toggles{display:flex;gap:8px}
+.pill{height:32px;padding:0 12px 0 10px;border-radius:999px;border:0;box-shadow:0 0 0 1px rgba(0,0,0,.08);background:#fff;display:inline-flex;align-items:center;gap:7px;font-size:12.5px;font-weight:500;cursor:pointer}
+.sw{width:24px;height:14px;border-radius:999px;background:#D7D7D4;position:relative;flex:none;transition:background .2s}
+.sw::after{content:'';position:absolute;top:2px;left:2px;width:10px;height:10px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.2);transition:left .2s}
+.pill[aria-pressed="true"] .sw{background:#1A1A1C}
+.pill[aria-pressed="true"] .sw::after{left:12px}
+.center{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;text-align:center;padding:10px 0;min-height:0}
+#sphere{width:340px;height:340px;display:block;flex:none}
+.hello{font-size:30px;font-weight:500;letter-spacing:-.025em;margin:0}
+.sub{font-size:14px;color:#6B6B70;margin:8px 0 0}
+/* lo que vas diciendo, en directo: corto, del tamaño del saludo; largo, como el subtítulo (solo el final) */
+.hello.live{font-size:23px;line-height:1.38;letter-spacing:-.018em;max-width:600px;text-wrap:pretty}
+.asked{font-size:12px;font-weight:500;color:#6B6B70;letter-spacing:.02em;margin:0 0 10px}
+.q{font-size:26px;font-weight:500;letter-spacing:-.022em;max-width:560px;line-height:1.25;margin:0;text-wrap:balance;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.thinking{display:inline-flex;gap:10px;align-items:center;font-size:13.5px;color:var(--acc);font-weight:500;margin-top:16px}
+.dots{display:inline-flex;gap:4px}
+.dots i{width:5px;height:5px;border-radius:50%;background:currentColor;animation:blink 1.2s infinite}
+.dots i:nth-child(2){animation-delay:.2s}.dots i:nth-child(3){animation-delay:.4s}
+.caption{font-size:23px;font-weight:500;letter-spacing:-.018em;line-height:1.38;max-width:600px;margin:0;text-wrap:pretty}
+.later{color:#86868C}
+[hidden]{display:none!important}
+
+/* --- Barra de escritura --- */
+.dock{display:flex;flex-direction:column;align-items:center;gap:12px}
+.composer{display:flex;align-items:flex-end;gap:8px;min-height:60px;padding:8px 8px 8px 22px;box-sizing:border-box;border-radius:30px;transition:border-radius .15s;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.07),0 14px 34px -14px rgba(20,20,30,.18);max-width:640px;width:100%}
+.composer textarea{flex:1;align-self:center;border:0;outline:0;font:inherit;font-size:14.5px;line-height:22px;padding:0;margin:11px 0;resize:none;overflow-y:hidden;max-height:264px;background:transparent;color:#1A1A1C;min-width:0;-webkit-user-select:text;user-select:text;white-space:pre-wrap;overflow-wrap:anywhere}
+.composer textarea::placeholder{color:#86868C}
+.composer.tall{border-radius:22px}
+.composer.tall textarea{align-self:stretch}
+.round{width:44px;height:44px;border-radius:50%;border:0;display:grid;place-items:center;cursor:pointer;flex:none}
+.mic{background:#1A1A1C;color:#fff;transition:background .3s,box-shadow .3s}
+.mic.on{background:var(--acc);box-shadow:0 0 0 4px color-mix(in oklab,var(--acc) 22%,transparent)}
+.stop{background:#F1F1EF;color:#1A1A1C}
+.hush{height:44px;border:0;border-radius:999px;padding:0 16px 0 14px;display:inline-flex;align-items:center;gap:8px;background:var(--acc);color:#fff;font-size:13px;font-weight:500;cursor:pointer}
+.keys{display:flex;gap:18px;justify-content:center;font-size:11.5px;color:#6B6B70}
+kbd{font-family:'Geist Mono',ui-monospace,monospace;font-size:10.5px;padding:2px 6px;border-radius:5px;background:#fff;box-shadow:0 0 0 1px #E2E2DF;margin-right:6px;color:#3A3A3E}
+
+/* --- Conversación --- */
+.convo{flex:0 0 320px;padding:20px 18px 16px;display:flex;flex-direction:column;min-height:0}
+.msgs{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:16px;margin-top:18px;padding:0 4px;scroll-behavior:smooth;-webkit-user-select:text;user-select:text}
+.m-u{align-self:flex-end;max-width:88%;background:#F1F1EF;padding:10px 14px;border-radius:18px 18px 6px 18px;font-size:13px;line-height:1.45;margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.m-j{font-size:13px;line-height:1.55;color:#2A2A2E;margin:0}
+.m-j .txt{white-space:pre-wrap;overflow-wrap:anywhere}
+.m-j.err .txt{color:#B42318}
+.who{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:#6B6B70;margin-bottom:4px}
+.mini{width:9px;height:9px;border-radius:50%;background:radial-gradient(circle,var(--sphere) 1px,transparent 1.4px) 0 0/3px 3px}
+/* Flecha junto a «JARVIS»: despliega en gris el modelo, los tokens y el tiempo de esa respuesta */
+.xp{width:18px;height:18px;border:0;background:transparent;border-radius:5px;display:inline-grid;place-items:center;color:#8A8A90;cursor:pointer;padding:0;margin-left:-2px}
+.xp:hover{background:#F1F1EF;color:#1A1A1C}
+.xp svg{transition:transform .2s}
+.xp[aria-expanded="true"] svg{transform:rotate(180deg)}
+.meta{display:flex;flex-wrap:wrap;align-items:center;gap:2px 0;font-size:11.5px;line-height:1.4;color:#8A8A90;margin:1px 0 6px;font-variant-numeric:tabular-nums}
+.meta span+span::before{content:'·';margin:0 7px;color:#B4B4B8}
+.chip{align-self:flex-start;font-size:12px;color:#6B6B70;background:#F4F4F2;border-radius:999px;padding:5px 11px;display:inline-flex;gap:6px;align-items:center}
+.caret{display:inline-block;width:2px;height:14px;background:var(--acc);vertical-align:-2px;margin-left:2px;animation:car 1s steps(1) infinite}
+.acts{list-style:none;margin:12px 0 0;padding:0 4px;max-height:34%;overflow:auto;flex:none}
+.acts li{display:flex;gap:10px;padding:5px 0;border-top:1px solid #F1F1EF;font-family:'Geist Mono',ui-monospace,monospace;font-size:11px;color:#6B6B70;min-width:0}
+.acts li b{color:#1A1A1C;font-weight:500;flex:none}
+.acts li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.foot{display:flex;justify-content:space-between;align-items:center;padding:14px 4px 0;margin-top:12px;border-top:1px solid #EFEFEC;font-size:12px;color:#6B6B70}
+.foot svg{transition:transform .2s}
+.foot [aria-expanded="true"] svg{transform:rotate(180deg)}
+.mono{font-family:'Geist Mono',ui-monospace,monospace}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+@keyframes blink{0%,80%,100%{opacity:.25;transform:translateY(0)}40%{opacity:1;transform:translateY(-3px)}}
+@keyframes car{50%{opacity:0}}
+
+/* La ventana mide como mínimo 960×640: los laterales se estrechan en vez de desaparecer */
+.status,.pill{white-space:nowrap;flex:none}
+@media (max-width:1180px){.side{flex-basis:224px}.convo{flex-basis:280px}}
+@media (max-width:1100px){.brand span{display:none}.toggles{gap:6px}.crumb{max-width:160px}}
+@media (max-height:760px){#sphere{width:270px;height:270px}.center{gap:16px}.caption,.hello.live{font-size:20px}}
+</style>
+</head>
+<body>
+<div class="app" id="app" data-state="idle">
+
+  <!-- ===== Izquierda: calendario, hoy, chats ===== -->
+  <aside class="panel side" aria-label="Agenda, proyectos y chats">
+    <button class="search" id="searchBtn" title="Buscar en tus chats y proyectos (⌘K)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Buscar</span><kbd>⌘K</kbd></button>
+    <section>
+      <div class="label">Hoy</div>
+      <div class="evs" id="events"><div class="empty">Cargando…</div></div>
+    </section>
+    <section class="sched-sec" aria-label="Tareas y avisos programados">
+      <div class="label">Programado</div>
+      <div class="sched" id="sched"><div class="empty">Cargando…</div></div>
+    </section>
+    <section class="proj-sec" aria-label="Proyectos">
+      <div class="row" style="padding-right:2px">
+        <div class="label">Proyectos</div>
+        <button class="icon-btn" id="newProject" aria-label="Nuevo proyecto" title="Nuevo proyecto"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+      </div>
+      <div class="projs" id="projects"><div class="empty">Cargando…</div></div>
+    </section>
+    <section class="chats-sec" aria-label="Chats">
+      <div class="row" style="padding-right:2px">
+        <div class="label" id="chatsLabel">Chats</div>
+        <button class="icon-btn" id="newChat" aria-label="Nuevo chat" title="Empezar un chat nuevo"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+      </div>
+      <div class="chats" id="chats"><div class="empty">Cargando…</div></div>
+    </section>
+    <button class="search" id="settingsBtn" title="Elegir el modelo de IA y la voz"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>Configuración</span></button>
+  </aside>
+
+  <!-- ===== Centro: esfera ===== -->
+  <main class="panel stage">
+    <div class="topbar">
+      <div class="where">
+        <div class="brand"><i></i><span id="brandName">Jarvis</span></div>
+        <div class="crumb" id="crumb" hidden>
+          <button class="crumb-n" id="crumbOpen" title="Estás en este proyecto: ver y editar"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H9l2 2.5h7.5A2.5 2.5 0 0 1 21 10v7.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/></svg><span id="crumbName"></span></button>
+          <button class="crumb-x" id="crumbExit" title="Salir del proyecto" aria-label="Salir del proyecto"><svg width="9" height="9" viewBox="0 0 10 10"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button>
+        </div>
+      </div>
+      <div class="status" role="status"><span class="dot"></span><span id="statusText">En reposo</span></div>
+      <div class="toggles">
+        <button class="pill" id="handsFree" aria-pressed="false" title="Manos libres: di la palabra de activación"><span class="sw"></span>Manos libres</button>
+        <button class="pill" id="voice" aria-pressed="true" title="Voz: Jarvis responde hablando. Apágalo y solo te contesta por escrito (p. ej. en clase)"><span class="sw"></span>Voz</button>
+      </div>
+    </div>
+
+    <div class="center">
+      <canvas id="sphere" aria-hidden="true"></canvas>
+
+      <div id="viewIdle">
+        <h1 class="hello" id="greeting">Buenas tardes.</h1>
+        <p class="sub">Pulsa Espacio y habla, o escríbeme abajo.</p>
+      </div>
+
+      <div id="viewListening" hidden>
+        <h1 class="hello" id="heard">Te escucho…</h1>
+        <p class="sub">Cuando acabes de hablar, me pongo con ello.</p>
+      </div>
+
+      <div id="viewThinking" hidden>
+        <p class="asked">Has preguntado</p>
+        <h1 class="q" id="question"></h1>
+        <div class="thinking"><span class="dots"><i></i><i></i><i></i></span>Pensando</div>
+      </div>
+
+      <div id="viewSpeaking" hidden>
+        <p class="caption"><span id="spoken"></span> <span class="later" id="upcoming"></span></p>
+      </div>
+    </div>
+
+    <div class="dock">
+      <form class="composer" id="composer">
+        <label class="vh" for="input">Mensaje para Jarvis</label>
+        <textarea id="input" rows="1" autocomplete="off" placeholder="Pregúntale algo a Jarvis…"></textarea>
+        <button class="round stop" type="button" id="cancelBtn" aria-label="Cancelar" title="Cancelar" hidden><svg width="14" height="14" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3" fill="currentColor"/></svg></button>
+        <button class="hush" type="button" id="hushBtn" hidden><svg width="12" height="12" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3" fill="currentColor"/></svg>Callar</button>
+        <button class="round mic" type="button" id="micBtn" aria-label="Hablar" title="Hablar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+      </form>
+      <div class="keys"><span><kbd>Espacio</kbd>Hablar</span><span><kbd>Esc</kbd>Callar</span><span><kbd>Enter</kbd>Enviar</span><span><kbd>⇧ Enter</kbd>Nueva línea</span></div>
+    </div>
+  </main>
+
+  <!-- ===== Derecha: conversación ===== -->
+  <aside class="panel convo" aria-label="Conversación">
+    <div class="label">Conversación</div>
+    <div class="msgs" id="msgs" aria-live="polite"></div>
+    <ul class="acts" id="activity" hidden></ul>
+    <div class="foot">
+      <button class="icon-btn" id="actToggle" style="width:auto;padding:0 6px;gap:4px;display:inline-flex;font-size:12px" aria-expanded="false" title="Ver lo que ha hecho Jarvis">Actividad <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg></button>
+      <span class="mono" id="cost">Sesión $0.0000</span>
+    </div>
+  </aside>
+</div>
+
+<!-- ===== Editor de un proyecto (como los Projects de Claude) ===== -->
+<dialog class="sheet" id="projDlg" aria-labelledby="pdName">
+  <div class="sheet-in">
+    <div class="sh-head">
+      <span class="pic" id="pdIcon"></span>
+      <input id="pdName" class="sh-name" placeholder="Nombre del proyecto" autocomplete="off" maxlength="80" aria-label="Nombre del proyecto">
+      <button type="button" class="icon-btn" id="pdClose" aria-label="Cerrar" title="Cerrar"><svg width="11" height="11" viewBox="0 0 10 10"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+    </div>
+    <input id="pdDesc" class="sh-desc" placeholder="De qué va, en una frase" autocomplete="off" maxlength="200" aria-label="Descripción">
+    <div class="sh-body">
+      <div class="fld">
+        <label class="label" for="pdInstr">Instrucciones</label>
+        <textarea id="pdInstr" rows="5" placeholder="Cómo quieres que trabaje aquí: de qué va, qué tener siempre en cuenta, tono, formato…"></textarea>
+      </div>
+      <div class="fld">
+        <div class="row"><span class="label" style="padding:0">Documentos</span><button type="button" class="lnk" id="pdAddFiles">+ Añadir archivos</button></div>
+        <div class="lst" id="pdDocs"></div>
+      </div>
+      <div class="fld">
+        <div class="row"><span class="label" style="padding:0">Dónde buscar</span><button type="button" class="lnk" id="pdAddFolder">+ Carpeta</button></div>
+        <div class="lst" id="pdRefs"></div>
+        <div class="addref">
+          <input id="pdRef" placeholder="Una ruta, una web o dónde mirar («Notion: página TFG»)" autocomplete="off" aria-label="Añadir dónde buscar">
+          <button type="button" class="btn-sm" id="pdRefAdd">Añadir</button>
+        </div>
+      </div>
+      <div class="fld">
+        <label class="label" for="pdNotes">Notas</label>
+        <textarea id="pdNotes" rows="4" placeholder="Apuntes sueltos. También me los puedes dictar: «apunta en el proyecto que…»"></textarea>
+      </div>
+    </div>
+    <div class="sh-foot">
+      <button type="button" class="danger" id="pdDelete">Borrar proyecto</button>
+      <button type="button" class="lnk" id="pdReveal">Abrir carpeta</button>
+      <span class="sh-saved" id="pdSaved" aria-live="polite"></span>
+      <button type="button" class="btn" id="pdDone">Listo</button>
+    </div>
+  </div>
+</dialog>
+
+<!-- ===== Nuevo proyecto (como el de Claude) ===== -->
+<dialog class="sheet newproj" id="newProj" aria-labelledby="npTitle">
+  <form class="np" id="npForm" autocomplete="off">
+    <h2 id="npTitle">Nuevo proyecto</h2>
+    <label for="npName">¿En qué estás trabajando?</label>
+    <input id="npName" placeholder="Ponle nombre a tu proyecto" maxlength="80">
+    <label for="npDesc">¿Qué quieres conseguir?</label>
+    <textarea id="npDesc" rows="3" maxlength="200" placeholder="Describe tu proyecto, tus objetivos, el tema…"></textarea>
+    <div class="np-foot">
+      <button type="button" class="btn-sm" id="npCancel">Cancelar</button>
+      <button type="submit" class="btn" id="npOk" disabled>Crear proyecto</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- ===== Buscador de chats y proyectos (⌘K) ===== -->
+<dialog class="sheet finder" id="finder" aria-label="Buscar chats y proyectos">
+  <div class="fd-top">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    <input id="fdInput" placeholder="Busca en tus chats y proyectos…" autocomplete="off" spellcheck="false" aria-label="Buscar" aria-controls="fdRes">
+    <kbd>esc</kbd>
+  </div>
+  <div class="fd-res" id="fdRes" role="listbox"></div>
+  <div class="fd-foot"><span><kbd>↑</kbd><kbd>↓</kbd>moverte</span><span><kbd>↵</kbd>abrir</span><span>También busco dentro de lo que hablamos</span></div>
+</dialog>
+
+<script>
+/* ============================================================
+   1) ESFERA DE PUNTOS
+   ============================================================ */
+class JarvisSphere {
+  constructor(canvas, size = 340) {
+    this.canvas = canvas;
+    this.size = size;
+    this.ctx = canvas.getContext('2d');
+    this.mode = 'idle';
+    this.level = 0;          // nivel de audio 0..1 (voz al hablar, micro al escuchar)
+    this.useLevel = false;   // al hablar: true = sigue el volumen real; false = latido simulado
+    // Parámetros por estado (se interpolan suavemente al cambiar)
+    this.presets = {
+      idle:      { speed: 0.22, amp: 0.0,   f1: 0,   f2: 0,   radius: 132 },
+      listening: { speed: 0.30, amp: 0.09,  f1: 2.6, f2: 2.1, radius: 132 },
+      thinking:  { speed: 0.80, amp: 0.10,  f1: 1.7, f2: 1.3, radius: 128 },
+      speaking:  { speed: 0.40, amp: 0.075, f1: 3.4, f2: 2.7, radius: 130 }
+    };
+    this.cur = { ...this.presets.idle };
+    this.color = '#1E9C90';
+    this.rot = 0;
+    // Distribución Fibonacci: 1500 puntos uniformes sobre la esfera
+    const N = 1500, ga = Math.PI * (3 - Math.sqrt(5));
+    this.pts = new Float32Array(N * 3);
+    for (let i = 0; i < N; i++) {
+      const y = 1 - (i / (N - 1)) * 2, r = Math.sqrt(1 - y * y), th = ga * i;
+      this.pts[i * 3] = Math.cos(th) * r; this.pts[i * 3 + 1] = y; this.pts[i * 3 + 2] = Math.sin(th) * r;
+    }
+    this.resize();
+    window.addEventListener('resize', () => this.resize());
+    this.last = performance.now();
+    this.t = 0;
+    this.p1 = 0; this.p2 = 0;  // fase de las ondas: se acumula (con t * f, al cambiar f la esfera daba un tirón loco)
+    requestAnimationFrame((n) => this.frame(n));
+  }
+  resize() {
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    this.canvas.width = this.size * dpr; this.canvas.height = this.size * dpr;
+    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  setMode(mode, color) { this.mode = mode; if (color) this.color = color; }
+  setLevel(v) { this.useLevel = true; this.level = Math.max(0, Math.min(1, v)); }
+  frame(now) {
+    const dt = Math.min(0.05, (now - this.last) / 1000); this.last = now; this.t += dt;
+    const target = this.presets[this.mode], k = 1 - Math.pow(0.02, dt); // transición suave entre estados
+    for (const key in target) this.cur[key] += (target[key] - this.cur[key]) * k;
+    const { ctx, size: S, pts } = this, c = this.cur, t = this.t;
+    this.rot += c.speed * dt;
+    this.p1 += c.f1 * dt; this.p2 += c.f2 * dt;
+    const p1 = this.p1, p2 = this.p2;
+    ctx.clearRect(0, 0, S, S);
+    ctx.fillStyle = this.color;
+    let voice = 0;
+    if (this.mode === 'speaking') voice = this.useLevel ? this.level : Math.max(0, Math.sin(t * 5.1) * 0.6 + Math.sin(t * 8.3) * 0.4);
+    else if (this.mode === 'listening') voice = this.level; // escuchando: se ondula con tu voz y en silencio queda lisa
+    const R = c.radius * (1 + 0.035 * voice + (this.mode === 'idle' ? 0.012 * Math.sin(t * 1.25) : 0));
+    const amp = c.amp * (this.mode === 'speaking' ? 0.6 + 0.8 * voice : this.mode === 'listening' ? voice : 1);
+    const cr = Math.cos(this.rot), sr = Math.sin(this.rot), tilt = -0.32, ct = Math.cos(tilt), st = Math.sin(tilt);
+    for (let i = 0; i < pts.length; i += 3) {
+      const x = pts[i], y = pts[i + 1], z = pts[i + 2];
+      let d = 0;
+      if (amp > 0.001) d = amp * (Math.sin(3 * x + p1) * Math.sin(2.7 * y + p2) + 0.6 * Math.sin(4.2 * z + 2.1 * x - p2) + 0.35 * Math.sin(6 * y + 5 * z + p1 * 1.6));
+      const r = R * (1 + d);
+      const X = x * cr + z * sr, Z = -x * sr + z * cr;
+      const Y2 = y * ct - Z * st, Z2 = y * st + Z * ct;
+      const f = 560 / (560 - Z2 * r), depth = (Z2 + 1) / 2;
+      ctx.globalAlpha = 0.08 + 0.92 * depth * depth;
+      ctx.beginPath();
+      ctx.arc(S / 2 + X * r * f, S / 2 + Y2 * r * f, (0.55 + 0.95 * depth) * f, 0, 6.2832);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    requestAnimationFrame((n) => this.frame(n));
+  }
+}
+
+/* ============================================================
+   2) INTERFAZ — API de la página: window.jarvis
+   ============================================================ */
+const $ = (id) => document.getElementById(id);
+const COLORS = { idle: '#1E9C90', listening: '#1E9C90', thinking: '#6E50E8', speaking: '#E2661F' };
+const LABELS = { idle: 'En reposo', listening: 'Escuchando', thinking: 'Pensando', speaking: 'Hablando' };
+const VIEWS = { idle: 'viewIdle', listening: 'viewListening', thinking: 'viewThinking', speaking: 'viewSpeaking' };
+const sphere = new JarvisSphere($('sphere'));
+const api = () => window.pywebview && window.pywebview.api;
+
+const jarvis = {
+  state: 'idle',
+  name: 'Jarvis',
+
+  /** Cambia el estado visual: 'idle' | 'listening' | 'thinking' | 'speaking'.
+      opts.view: qué texto enseñar en el centro (por defecto, el del estado) */
+  setState(state, opts = {}) {
+    this.state = state;
+    $('app').dataset.state = state;
+    $('statusText').textContent = LABELS[state];
+    sphere.setMode(state, COLORS[state]);
+    const view = VIEWS[opts.view || state];
+    for (const v of Object.values(VIEWS)) $(v).hidden = v !== view;
+    $('cancelBtn').hidden = state !== 'thinking';
+    $('hushBtn').hidden = state !== 'speaking';
+    $('micBtn').classList.toggle('on', state === 'listening');
+    $('input').placeholder = state === 'speaking' ? 'Interrumpe o pregunta otra cosa…' : 'Pregúntale algo a Jarvis…';
+    if (opts.question != null) $('question').textContent = opts.question;
+  },
+
+  /** Subtítulo en directo mientras habla: lo dicho en negro, lo que falta en gris */
+  setCaption(spoken, upcoming = '') { $('spoken').textContent = spoken; $('upcoming').textContent = upcoming; },
+
+  addUserMessage(text) { const p = document.createElement('p'); p.className = 'm-u'; p.textContent = text; this._push(p); },
+
+  /** Crea un mensaje de Jarvis y devuelve { append(texto), set(texto), done() } para escribirlo en streaming */
+  addJarvisMessage(text = '', cls = '') {
+    const d = document.createElement('div'); d.className = 'm-j' + (cls ? ' ' + cls : '');
+    d.innerHTML = '<div class="who"><span class="mini"></span><span class="nm"></span>' +
+      '<button class="xp" type="button" aria-expanded="false" aria-label="Ver modelo, tokens y tiempo" title="Ver modelo, tokens y tiempo" hidden>' +
+      '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button></div>' +
+      '<div class="meta" hidden></div><span class="txt"></span><span class="caret"></span>';
+    d.querySelector('.nm').textContent = this.name;
+    const txt = d.querySelector('.txt'); txt.textContent = text; this._push(d);
+    const xp = d.querySelector('.xp'), meta = d.querySelector('.meta');
+    xp.onclick = () => { const open = meta.hidden; meta.hidden = !open; xp.setAttribute('aria-expanded', open); };
+    const follow = () => { const m = $('msgs'); if (m.scrollHeight - m.scrollTop - m.clientHeight < 120) m.scrollTop = 1e9; };
+    return {
+      append: (s) => { txt.textContent += s; follow(); },
+      set: (s) => { txt.textContent = s; follow(); },
+      stats: (s) => { if (s && fillStats(meta, s)) xp.hidden = false; },
+      done: () => { const c = d.querySelector('.caret'); if (c) c.remove(); }
+    };
+  },
+
+  addError(text) { this.addJarvisMessage(text, 'err').done(); },
+  addStopped() { const s = document.createElement('span'); s.className = 'chip'; s.innerHTML = '<svg width="10" height="10" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3" fill="currentColor"/></svg>Parado'; this._push(s); },
+  clearMessages() { $('msgs').innerHTML = ''; },
+  setCost(usd) { $('cost').textContent = 'Sesión $' + usd.toFixed(4); },
+  setGreeting(text) { $('greeting').textContent = text; },
+  /** Lo que vas diciendo mientras te escucha ('' = vuelve a «Te escucho…»). Si es largo, solo el final */
+  setHeard(text) {
+    const h = $('heard');
+    if (!text) { h.textContent = 'Te escucho…'; h.classList.remove('live'); return; }
+    $('question').textContent = text;  // al soltar, «Has preguntado» ya lo enseña mientras llega el texto final
+    let t = text;
+    if (t.length > capBudget) { t = t.slice(t.length - capBudget); t = '…' + t.slice(t.indexOf(' ') + 1); }
+    h.textContent = t;
+    h.classList.toggle('live', text.length > 40);
+  },
+  setName(name) { this.name = name; $('brandName').textContent = name; document.title = name; },
+  setEvents(list) {
+    $('events').innerHTML = '';
+    if (!list.length) { $('events').innerHTML = '<div class="empty">Sin eventos hoy</div>'; return; }
+    list.forEach(e => { const r = document.createElement('div'); r.className = 'ev'; r.innerHTML = '<span class="ev-t"></span><span class="ev-n"></span>'; r.children[0].textContent = e.time; r.children[1].textContent = e.name; $('events').appendChild(r); });
+  },
+  setChats(list, inProject) {
+    $('chats').innerHTML = '';
+    if (!list.length) { $('chats').innerHTML = inProject ? '<div class="empty">Aún no hay chats en este proyecto. Pregúntame algo y empezamos.</div>' : '<div class="empty">Aún no hay chats</div>'; return; }
+    list.forEach(c => { const b = document.createElement('button'); b.className = 'chat' + (c.active ? ' on' : ''); b.title = c.title; b.innerHTML = '<div class="chat-n"></div><div class="chat-m"></div>'; b.children[0].textContent = c.title; b.children[1].textContent = c.meta; if (c.onClick) b.onclick = c.onClick; $('chats').appendChild(b); });
+  },
+  /** Panel «Programado»: list = [{id, kind: 'tarea'|'aviso', text, when: 'YYYY-MM-DDTHH:MM', repeat}] */
+  setScheduled(list) {
+    const box = $('sched'); box.innerHTML = '';
+    if (!list.length) {
+      box.innerHTML = '<div class="empty">Nada programado. Pídemelo: «todos los días a las 8, dime el tiempo».</div>';
+      return;
+    }
+    const ICON = {  // rayo = la hará Jarvis solo; campana = solo te lo recuerda
+      tarea: '<svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><title>Tarea: la hará Jarvis solo</title><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>',
+      aviso: '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><title>Aviso: te lo recordará</title><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>'
+    };
+    list.forEach(it => {
+      const d = new Date(it.when), task = it.kind === 'tarea';
+      const r = document.createElement('div'); r.className = 'sc'; r.title = it.text;
+      r.innerHTML = '<span class="ev-t"></span><div class="sc-b"><div class="sc-n"></div><div class="sc-m"></div></div>' +
+        '<div class="sc-a">' + (task ? '<button class="sc-run" title="Hacerla ahora" aria-label="Hacerla ahora"><svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg></button>' : '') +
+        '<button class="sc-x" title="Quitar" aria-label="Quitar"><svg width="10" height="10" viewBox="0 0 10 10"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span>Quitar</span></button></div>';
+      r.querySelector('.ev-t').textContent = d.toTimeString().slice(0, 5);
+      r.querySelector('.sc-n').textContent = noTags(it.text);
+      r.querySelector('.sc-m').innerHTML = ICON[task ? 'tarea' : 'aviso'];
+      r.querySelector('.sc-m').append([dayLabel(d), it.repeat].filter(Boolean).join(' · '));
+      const x = r.querySelector('.sc-x');
+      x.onclick = () => {  // dos clics: el primero solo pregunta «Quitar»
+        if (!r.classList.contains('arm')) { r.classList.add('arm'); setTimeout(() => r.classList.remove('arm'), 3000); return; }
+        r.classList.add('gone'); this.onCancelScheduled(it.id);
+      };
+      if (task) r.querySelector('.sc-run').onclick = () => this.onRunScheduled(it.id);
+      box.appendChild(r);
+    });
+  },
+
+  addActivity(name, args) {
+    const li = document.createElement('li'); li.innerHTML = '<b></b><span></span>';
+    li.children[0].textContent = name; li.children[1].textContent = args; li.title = args;
+    const ul = $('activity'); ul.prepend(li); while (ul.children.length > 40) ul.lastChild.remove();
+  },
+
+  /** Acciones hacia Python */
+  onSend: (text) => api() && api().send_text(text),
+  onMic: () => api() && api().toggle_listen(),
+  onCancel: () => api() && api().stop_speaking(),   // para todo, igual que Esc
+  onHush: () => api() && api().stop_speaking(),
+  onNewChat: () => api() && api().new_chat(),
+  onOpenChat: (id) => api() && api().open_chat(id),
+  onToggleHandsFree: () => api() && api().toggle_handsfree(),
+  onToggleVoice: () => api() && api().toggle_mute(),
+  onCancelScheduled: (id) => api() && api().cancel_scheduled(id),
+  onRunScheduled: (id) => api() && api().run_scheduled_now(id),
+
+  _push(el) { $('msgs').appendChild(el); $('msgs').scrollTop = 1e9; }
+};
+window.jarvis = jarvis;
+
+/* ---- Saludo según la hora (Jarvis está abierto todo el día: se revisa cada minuto) ---- */
+function greet() { const h = new Date().getHours(); jarvis.setGreeting(h < 13 ? 'Buenos días.' : h < 21 ? 'Buenas tardes.' : 'Buenas noches.'); }
+greet();
+setInterval(greet, 60000);
+
+/* ---- Controles ---- */
+$('composer').addEventListener('submit', (e) => { e.preventDefault(); const v = $('input').value.trim(); if (!v) return; $('input').value = ''; growInput(); jarvis.onSend(v); });
+// La caja crece con el texto (hasta ~12 líneas, luego scroll). Enter envía; Mayús+Enter salta de línea.
+function growInput() {
+  const t = $('input');
+  t.style.height = 'auto';
+  const h = Math.min(t.scrollHeight, 264);
+  t.style.height = h + 'px';
+  t.style.overflowY = t.scrollHeight > 264 ? 'auto' : 'hidden';
+  $('composer').classList.toggle('tall', h > 30);
+}
+$('input').addEventListener('input', growInput);
+$('input').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey && !e.altKey && !e.isComposing) { e.preventDefault(); $('composer').requestSubmit(); }
+});
+$('micBtn').onclick = () => jarvis.onMic();
+$('cancelBtn').onclick = () => jarvis.onCancel();
+$('hushBtn').onclick = () => jarvis.onHush();
+$('newChat').onclick = () => jarvis.onNewChat();
+$('settingsBtn').onclick = () => api() && api().abrir_configuracion();
+$('handsFree').onclick = () => jarvis.onToggleHandsFree();  // el interruptor cambia cuando Python lo confirma
+$('voice').onclick = () => jarvis.onToggleVoice();
+$('actToggle').onclick = () => {
+  const open = $('activity').hidden;
+  $('activity').hidden = !open;
+  $('actToggle').setAttribute('aria-expanded', open);
+};
+document.addEventListener('keydown', (e) => {
+  if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') {  // ⌘K: el buscador
+    e.preventDefault();
+    if (finder.dlg.open) finder.dlg.close(); else if (!document.querySelector('dialog[open]')) finder.open();
+    return;
+  }
+  if (document.querySelector('dialog[open]')) return;  // en una ventana emergente, las teclas son para ella
+  if (e.target === $('input') && e.key !== 'Escape') return;
+  if (e.code === 'Space') { e.preventDefault(); jarvis.onMic(); }
+  if (e.key === 'Escape') { jarvis.onHush(); $('input').blur(); }  // Esc para todo, también desde la caja de texto
+});
+
+/* ============================================================
+   3) CONEXIÓN CON PYTHON (ui_app.py → window.jarvisEvent)
+   ============================================================ */
+const CPS = 15;  // caracteres por segundo que dice la voz, más o menos: para avanzar el subtítulo
+const ui = {
+  backend: 'idle', // último estado que manda Python
+  turn: false,     // hay una petición en marcha (de «thinking» a «done»)
+  voice: true,     // voz activada
+  caption: '',     // lo que está diciendo: la respuesta en curso o un aviso
+  fresh: false,    // el subtítulo es de lo que suena ahora (si no, en el centro queda el saludo)
+  said: 0          // caracteres ya dichos (estimado por tiempo: la voz no avisa de por dónde va)
+};
+let botMsg = null, botRaw = '';
+let micLvl = 0, voiceLvl = 0, voiceAt = 0, smooth = 0;
+// Python dice qué trozo suena y por dónde va (evento «said»): el subtítulo sigue a la voz de verdad.
+// rate: letras por segundo (sin espacios), se ajusta con cada trozo del que ya se sabe cuánto dura.
+const sync = { live: false, text: '', start: 0, len: 0, from: 0, rate: 12.5 };
+function resetSync() { sync.live = false; sync.text = ''; sync.start = sync.len = sync.from = 0; }
+
+/** Solo letras y números, sin tildes ni mayúsculas; map[i] = posición de cada uno en el texto original */
+function norm(s) {
+  let out = ''; const map = [];
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i].normalize('NFD')[0].toLowerCase();
+    if (/[a-z0-9]/.test(c)) { out += c; map.push(i); }
+  }
+  return { s: out, map };
+}
+
+function followVoice(text, at, total) {
+  const n = norm(speechText(ui.caption)), chunk = norm(text).s;
+  if (text !== sync.text) {  // empieza otro trozo: se busca en el texto, a partir de donde acabó el anterior
+    if (sync.text) sync.from = sync.start + sync.len;
+    let i = -1;
+    for (const k of [30, 12]) if (i < 0 && chunk) i = n.s.indexOf(chunk.slice(0, k), Math.max(0, sync.from - 8));
+    sync.text = text; sync.start = i >= 0 ? i : sync.from; sync.len = chunk.length;
+  }
+  if (total) sync.rate = sync.len / total;
+  const done = total ? at / total * sync.len : at * sync.rate;
+  const pos = Math.min(n.map.length, sync.start + Math.round(Math.min(sync.len, done)));
+  ui.said = pos > 0 ? n.map[pos - 1] + 1 : 0;
+  sync.live = true;
+}
+
+const LANG_TAG = /<\/?(?:es|en|eu|fr|it|pt|de|ca|nl|la)>/gi;
+const noTags = (s) => s.replace(LANG_TAG, '');
+const toLevel = (v) => Math.min(1, Math.sqrt(Math.max(0, v) / 0.06));  // misma escala que las ondas de la isla
+
+/** Lo que va diciendo la voz, sin markdown ni código (la voz se los salta) */
+function speechText(s) {
+  return s.replace(/```[\s\S]*?(```|$)/g, ' ').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+          .replace(/[*_`#>|]/g, '').replace(/\s+/g, ' ').trim();
+}
+
+/** Estado que se ve: mientras hay petición en marcha y no habla, está pensando
+    (aunque entre frase y frase la voz diga que ha terminado) */
+function effectiveState() {
+  if (ui.backend === 'listening' || ui.backend === 'speaking') return ui.backend;
+  if (ui.turn) return !ui.voice && ui.caption ? 'speaking' : 'thinking';  // sin voz, el texto que llega ya es «hablar»
+  return 'idle';
+}
+
+let shownView = 'idle';
+function refresh() {
+  const s = effectiveState();
+  if (s === 'idle') ui.fresh = false;
+  // hablando sin texto que enseñar (el saludo al arrancar): esfera naranja, pero en el centro el saludo
+  const view = s === 'speaking' && !(ui.fresh && ui.caption) ? 'idle' : s;
+  if (s !== jarvis.state || view !== shownView) { jarvis.setState(s, { view }); shownView = view; }
+}
+
+// Cuánto texto cabe en el subtítulo (unas 4 líneas): depende del ancho de la ventana y del tamaño de letra
+let capBudget = 200;
+function measureCaption() {
+  const w = Math.min(600, document.querySelector('.center').clientWidth);
+  const fs = parseFloat(getComputedStyle(document.querySelector('.caption')).fontSize) || 23;
+  capBudget = Math.max(120, Math.round(w / (fs * 0.52) * 4));
+}
+window.addEventListener('resize', measureCaption); measureCaption();
+
+let shownCap = '';
+function drawCaption() {
+  const full = speechText(ui.caption), maxSaid = Math.round(capBudget * 0.65), maxNext = capBudget - maxSaid;
+  let n = ui.voice ? Math.min(full.length, Math.floor(ui.said)) : full.length;
+  if (n < full.length) { const sp = full.lastIndexOf(' ', n); n = sp > 0 ? sp : 0; }  // sin cortar palabras
+  let said = full.slice(0, n), next = full.slice(n).trim();
+  if (said.length > maxSaid) {  // respuestas largas: solo el final de lo dicho, empezando en una frase si se puede
+    const tail = said.slice(said.length - maxSaid), dot = tail.search(/[.!?…:]\s/);
+    said = dot >= 0 && tail.length - dot > maxSaid / 4 ? tail.slice(dot + 2) : '…' + tail.slice(tail.indexOf(' ') + 1);
+  }
+  if (next.length > maxNext) next = next.slice(0, next.lastIndexOf(' ', maxNext)) + '…';
+  const key = said + '\u0000' + next;
+  if (key !== shownCap) { shownCap = key; jarvis.setCaption(said, next); }
+}
+
+let lastTick = performance.now();
+function tick(now) {
+  const dt = Math.min(0.1, (now - lastTick) / 1000); lastTick = now;
+  if (ui.backend === 'speaking' && !sync.live) ui.said += dt * CPS;  // a ojo solo si la voz no dice por dónde va
+  // volumen para la esfera: tu voz al escuchar, la de Jarvis al hablar (si no llega, latido simulado)
+  let target = 0, live = false;
+  if (jarvis.state === 'listening') { target = micLvl; live = true; }
+  else if (jarvis.state === 'speaking' && now - voiceAt < 350) { target = voiceLvl; live = true; }
+  smooth += (target - smooth) * Math.min(1, dt * 14);
+  sphere.level = smooth; sphere.useLevel = live;
+  if (shownView === 'speaking') drawCaption();
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+
+function endBot() { if (botMsg) botMsg.done(); botMsg = null; }
+
+/** «claude-haiku-5-5» → «Haiku 5.5»; «claude-haiku-4-5-20251001» → «Haiku 4.5» */
+function modelName(id) {
+  const p = String(id).replace(/^claude-/, '').replace(/-\d{8}$/, '').split('-');
+  return p[0] ? p[0][0].toUpperCase() + p[0].slice(1) + (p.length > 1 ? ' ' + p.slice(1).join('.') : '') : String(id);
+}
+const num = (v) => Math.round(v || 0).toLocaleString('es');
+function duration(ms) {
+  if (ms == null) return '';
+  if (ms < 60000) return (ms / 1000).toLocaleString('es', { maximumFractionDigits: 1 }) + ' s';
+  const m = Math.floor(ms / 60000), s = Math.round((ms % 60000) / 1000);
+  return m + ' min' + (s ? ' ' + s + ' s' : '');
+}
+/** Rellena la línea gris de una respuesta: «Haiku 5.5 · 31.169 tokens · 2,4 s».
+    s = {models, in, cache_r, cache_w, out, ms}. false si no hay nada que enseñar */
+function fillStats(meta, s) {
+  const total = (s.in || 0) + (s.cache_r || 0) + (s.cache_w || 0) + (s.out || 0);
+  if (!total && s.ms == null) return false;
+  const last = (s.models || []).slice(-1)[0];  // el que ha terminado la tarea (con el modo mixto, el último)
+  const parts = [last ? modelName(last) : '', total ? num(total) + ' tokens' : '', duration(s.ms)];
+  meta.textContent = '';
+  for (const p of parts.filter(Boolean)) { const sp = document.createElement('span'); sp.textContent = p; meta.append(sp); }
+  meta.title = `Entrada ${num(s.in)} · caché leída ${num(s.cache_r)} · caché nueva ${num(s.cache_w)} · salida ${num(s.out)}`;
+  return true;
+}
+
+/** «Hoy», «Mañana», «Viernes» (esta semana) o «12 oct» */
+function dayLabel(d) {
+  const days = Math.round((new Date(d.toDateString()) - new Date(new Date().toDateString())) / 864e5);
+  if (days === 0) return 'Hoy';
+  if (days === 1) return 'Mañana';
+  const s = days > 1 && days < 7 ? d.toLocaleDateString('es', { weekday: 'long' }) : d.toLocaleDateString('es', { day: 'numeric', month: 'short' });
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+function when(ts) {
+  const d = new Date(ts * 1000), hm = d.toTimeString().slice(0, 5);
+  const days = Math.round((new Date(new Date().toDateString()) - new Date(d.toDateString())) / 864e5);
+  return days === 0 ? 'Hoy · ' + hm : days === 1 ? 'Ayer · ' + hm : d.toLocaleDateString('es', { day: 'numeric', month: 'short' });
+}
+
+window.jarvisEvent = function (ev) {
+  switch (ev.type) {
+    case 'state':
+      if (ev.value === 'listening' && ui.backend !== 'listening') jarvis.setHeard('');
+      ui.backend = ev.value;
+      if (ev.value === 'thinking') { ui.turn = true; ui.caption = ''; ui.said = 0; ui.fresh = true; resetSync(); }
+      break;
+    case 'heard': if (ui.backend === 'listening') jarvis.setHeard(noTags(ev.text)); break;
+    case 'said': followVoice(ev.text, ev.at, ev.total); break;
+    case 'mic': micLvl = toLevel(ev.value); break;
+    case 'level': voiceLvl = toLevel(ev.value); voiceAt = performance.now(); break;
+    case 'user': endBot(); $('question').textContent = noTags(ev.text); jarvis.addUserMessage(noTags(ev.text)); break;
+    case 'delta': {
+      if (!botMsg) { botMsg = jarvis.addJarvisMessage(); botRaw = ''; }
+      botRaw += ev.text;
+      const clean = noTags(botRaw).replace(/<\/?[a-z]{0,2}$/i, '');  // sin la etiqueta de idioma a medio llegar
+      botMsg.set(clean); ui.caption = clean;
+      break;
+    }
+    case 'stats': if (botMsg) botMsg.stats(ev); break;
+    case 'done': if (botMsg) botMsg.set(noTags(botRaw)); endBot(); ui.turn = false; break;
+    case 'error': endBot(); jarvis.addError(noTags(ev.text)); break;
+    case 'note': {
+      endBot();
+      const text = noTags(ev.text);
+      if (text.startsWith('⏹')) { jarvis.addStopped(); ui.turn = false; ui.fresh = false; break; }
+      jarvis.addJarvisMessage(text).done();  // avisos y música: quedan escritos y son el subtítulo si los dice
+      ui.caption = text.replace(/^[^\p{L}\p{N}¿¡«"]+/u, ''); ui.said = 0; ui.fresh = true; resetSync();
+      break;
+    }
+    case 'chats':
+      jarvis.setChats(ev.items.map(c => ({ title: c.title, meta: when(c.when) + (c.telegram ? ' · Telegram' : c.iphone ? ' · iPhone' : '')
+                                             + (!ev.proyecto && c.proyecto_nombre ? ' · ' + c.proyecto_nombre : ''),
+                                           active: c.id === ev.current, onClick: () => jarvis.onOpenChat(c.id) })), !!ev.proyecto);
+      break;
+    case 'proyectos': setProjects(ev.items, ev.current); break;
+    case 'history':
+      jarvis.clearMessages(); botMsg = null;
+      ev.items.forEach(m => {
+        if (m.role === 'user') { jarvis.addUserMessage(noTags(m.text)); return; }
+        const b = jarvis.addJarvisMessage(noTags(m.text)); b.stats(m.stats); b.done();
+      });
+      break;
+    case 'tool': jarvis.addActivity(ev.name, ev.args); break;
+    case 'events': jarvis.setEvents(ev.items.map(e => ({ time: e.time, name: e.title }))); break;
+    case 'scheduled': jarvis.setScheduled(ev.items); break;
+    case 'cost': jarvis.setCost(ev.value); break;
+    case 'handsfree': $('handsFree').setAttribute('aria-pressed', !!ev.value); break;
+    case 'mute': ui.voice = !!ev.value; $('voice').setAttribute('aria-pressed', ui.voice); break;
+    case 'name': jarvis.setName(ev.value); break;
+  }
+  refresh();
+};
+
+/* ============================================================
+   4) PROYECTOS (proyectos.py), su editor y el BUSCADOR (⌘K)
+   ============================================================ */
+const svg = (d, s = 15) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const ICO = {
+  folder: svg('<path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H9l2 2.5h7.5A2.5 2.5 0 0 1 21 10v7.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/>'),
+  doc: svg('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>', 14),
+  web: svg('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>', 14),
+  pin: svg('<path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>', 14),
+  dir: svg('<path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H9l2 2.5h7.5A2.5 2.5 0 0 1 21 10v7.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/>', 14),
+  edit: svg('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>', 14),
+  chat: svg('<path d="M20 12a8 8 0 0 1-11.6 7.1L4 20l.9-4.4A8 8 0 1 1 20 12z"/>', 14),
+  plus: svg('<path d="M12 5v14M5 12h14"/>', 14),
+  x: '<svg width="10" height="10" viewBox="0 0 10 10"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>'
+};
+$('pdIcon').innerHTML = ICO.folder;
+const DOC_STATE = { entero: 'Lo tengo entero en cuenta', largo: 'Largo: lo consulto cuando hace falta',
+                    sin_texto: 'Sin texto (imagen o escaneado): solo sé que existe', sensible: 'Datos sensibles: no lo leo' };
+const REF_KIND = { carpeta: [ICO.dir, 'Carpeta del Mac'], archivo: [ICO.doc, 'Archivo del Mac'], web: [ICO.web, 'Web'], otro: [ICO.pin, 'Dónde mirar'] };
+const projState = { list: [], current: null };
+const fold = (t) => (t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+
+function projMeta(p) {
+  const bits = [];
+  if (p.documentos) bits.push(p.documentos + (p.documentos === 1 ? ' documento' : ' documentos'));
+  if (p.referencias) bits.push(p.referencias + (p.referencias === 1 ? ' sitio' : ' sitios'));
+  if (!bits.length) bits.push(p.instrucciones ? 'Con instrucciones' : (p.descripcion || 'Vacío: añádele contexto'));
+  return bits.join(' · ');
+}
+
+/** La lista fija de la izquierda y, arriba, el proyecto en el que estás */
+function setProjects(items, current) {
+  projState.list = items; projState.current = current || null;
+  const box = $('projects'); box.innerHTML = '';
+  if (!items.length) box.innerHTML = '<div class="empty">Crea uno con + y lo que guardes en él (instrucciones, documentos, dónde buscar) lo tendré en cuenta en todo lo que me pidas dentro.</div>';
+  items.forEach(p => {
+    const on = p.id === projState.current;
+    const row = document.createElement('div'); row.className = 'proj' + (on ? ' on' : '');
+    row.innerHTML = '<button class="proj-main"><span class="pic"></span><span class="proj-b"><span class="chat-n"></span><span class="chat-m"></span></span></button>' +
+      '<span class="proj-acts"><button class="icon-btn proj-ed" title="Editar el proyecto" aria-label="Editar el proyecto"></button>' +
+      (on ? '<button class="icon-btn proj-x" title="Salir del proyecto" aria-label="Salir del proyecto"></button>' : '') + '</span>';
+    row.querySelector('.pic').innerHTML = ICO.folder; row.querySelector('.proj-ed').innerHTML = ICO.edit;
+    row.querySelector('.chat-n').textContent = p.nombre;
+    row.querySelector('.chat-m').textContent = (on ? 'Estás aquí · ' : '') + projMeta(p);
+    row.querySelector('.proj-main').title = p.descripcion || p.nombre;
+    row.querySelector('.proj-main').onclick = () => api() && api().proyecto_entrar(p.id);
+    row.querySelector('.proj-ed').onclick = () => editor.open(p.id);
+    if (on) { row.querySelector('.proj-x').innerHTML = ICO.x; row.querySelector('.proj-x').onclick = () => api() && api().proyecto_entrar(null); }
+    box.appendChild(row);
+  });
+  const cur = items.find(p => p.id === projState.current);
+  $('crumb').hidden = !cur; $('crumbName').textContent = cur ? cur.nombre : '';
+  $('chatsLabel').textContent = cur ? 'Chats · ' + cur.nombre : 'Chats';
+  $('input').placeholder = cur ? `Pregúntale algo sobre «${cur.nombre}»…` : 'Pregúntale algo a Jarvis…';
+  const label = cur ? `Chat nuevo en «${cur.nombre}»` : 'Empezar un chat nuevo';
+  $('newChat').title = label; $('newChat').setAttribute('aria-label', label);
+  const on = box.querySelector('.proj.on'); if (on) on.scrollIntoView({ block: 'nearest' });
+}
+$('newProject').onclick = () => newProject.open();
+$('searchBtn').onclick = () => finder.open();
+$('crumbOpen').onclick = () => projState.current && editor.open(projState.current);
+$('crumbExit').onclick = () => api() && api().proyecto_entrar(null);
+
+const shortPath = (v) => v.replace(/^\/Users\/[^/]+/, '~');
+function listItem(icon, name, meta, warn) {
+  const r = document.createElement('div'); r.className = 'it'; r.title = name;
+  r.innerHTML = '<span class="it-ic"></span><div class="it-b"><div class="it-n"></div><div class="it-m"></div></div><button type="button" class="icon-btn" title="Quitar" aria-label="Quitar"></button>';
+  r.querySelector('.it-ic').innerHTML = icon; r.querySelector('.icon-btn').innerHTML = ICO.x;
+  r.querySelector('.it-n').textContent = name;
+  const m = r.querySelector('.it-m'); m.textContent = meta; if (warn) m.classList.add('warn');
+  return r;
+}
+
+/* ---- Editor de un proyecto: se guarda solo mientras escribes ---- */
+const EDIT_FIELDS = { pdName: 'nombre', pdDesc: 'descripcion', pdInstr: 'instrucciones', pdNotes: 'notas' };
+const editor = {
+  id: null, timer: null, pending: {}, saving: null,
+  dlg: $('projDlg'),
+  async open(id) {
+    const d = api() && await api().proyecto_detalle(id);
+    if (d) { this.fill(d); this.show(); }
+  },
+  show() {
+    this.saved(''); $('pdDelete').classList.remove('arm'); $('pdDelete').textContent = 'Borrar proyecto';
+    if (!this.dlg.open) this.dlg.showModal();
+    $('pdName').blur();
+  },
+  fill(d) {
+    this.id = d.id; this.pending = {};
+    $('pdName').value = d.nombre; $('pdDesc').value = d.descripcion; $('pdInstr').value = d.instrucciones; $('pdNotes').value = d.notas;
+    this.lists(d);
+  },
+  lists(d) {
+    if (!d) return;
+    const docs = $('pdDocs'); docs.innerHTML = '';
+    if (!d.documentos.length) docs.innerHTML = '<div class="empty">PDF, Word, textos, código… Los que caben los tengo enteros en cada petición; los largos los consulto cuando hace falta.</div>';
+    d.documentos.forEach(f => {
+      const r = listItem(ICO.doc, f.nombre, f.tamano + ' · ' + (DOC_STATE[f.estado] || ''), f.estado === 'sin_texto' || f.estado === 'sensible');
+      r.querySelector('.icon-btn').onclick = async () => this.lists(await api().proyecto_quitar(this.id, 'documento', f.nombre));
+      docs.appendChild(r);
+    });
+    const refs = $('pdRefs'); refs.innerHTML = '';
+    if (!d.referencias.length) refs.innerHTML = '<div class="empty">Carpetas, archivos, webs o apps donde mirar primero: ~/Documents/TFG, la web del curso o «Notion: página TFG».</div>';
+    d.referencias.forEach(ref => {
+      const [icon, kind] = REF_KIND[ref.tipo] || REF_KIND.otro;
+      const meta = [kind, ref.nota, ref.tipo === 'archivo' && DOC_STATE[ref.estado]].filter(Boolean).join(' · ');
+      const r = listItem(icon, ref.tipo === 'carpeta' || ref.tipo === 'archivo' ? shortPath(ref.valor) : ref.valor, meta, false);
+      r.title = ref.valor;
+      r.querySelector('.icon-btn').onclick = async () => this.lists(await api().proyecto_quitar(this.id, 'referencia', ref.id));
+      refs.appendChild(r);
+    });
+  },
+  changed(el) {
+    if (!this.id) return;
+    const v = el.id === 'pdName' ? el.value.trim() : el.value;
+    if (el.id === 'pdName' && !v) return;  // sin nombre no se guarda el nombre
+    this.pending[EDIT_FIELDS[el.id]] = v;
+    this.saved('Guardando…');
+    clearTimeout(this.timer); this.timer = setTimeout(() => this.save(), 700);
+  },
+  async save() {  // uno detrás de otro y solo lo cambiado
+    clearTimeout(this.timer);
+    while (this.saving) await this.saving;
+    if (!this.id || !Object.keys(this.pending).length || !api()) return;
+    const id = this.id, fields = this.pending; this.pending = {};
+    this.saving = api().proyecto_guardar(id, fields).then(ok => { if (this.id === id) this.saved(ok ? 'Guardado' : 'No se ha podido guardar'); })
+                       .finally(() => { this.saving = null; });
+    await this.saving;
+  },
+  async close() {
+    await this.save();
+    const id = this.id; this.id = null;
+    this.dlg.close();
+    if (id && api()) api().proyecto_editor_cerrado(id);
+  },
+  saved(t) { $('pdSaved').textContent = t; }
+};
+Object.keys(EDIT_FIELDS).forEach(k => $(k).addEventListener('input', () => editor.changed($(k))));
+$('pdName').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('pdInstr').focus(); } });
+$('pdClose').onclick = () => editor.close();
+$('pdDone').onclick = () => editor.close();
+editor.dlg.addEventListener('cancel', (e) => { e.preventDefault(); editor.close(); });  // Esc
+editor.dlg.addEventListener('click', (e) => { if (e.target === editor.dlg) editor.close(); });  // fuera del editor
+$('pdAddFiles').onclick = async () => {
+  if (!editor.id) return;
+  editor.saved('Añadiendo…');
+  editor.lists(await api().proyecto_archivos(editor.id));
+  editor.saved('');
+};
+$('pdAddFolder').onclick = async () => { if (editor.id) editor.lists(await api().proyecto_carpeta(editor.id)); };
+async function addRef() {
+  const v = $('pdRef').value.trim();
+  if (!v || !editor.id) return;
+  $('pdRef').value = '';
+  editor.lists(await api().proyecto_referencia(editor.id, v));
+}
+$('pdRefAdd').onclick = addRef;
+$('pdRef').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addRef(); } });
+$('pdReveal').onclick = () => editor.id && api() && api().proyecto_mostrar(editor.id);
+$('pdDelete').onclick = async () => {  // dos clics: el primero solo pregunta
+  const b = $('pdDelete');
+  if (!b.classList.contains('arm')) {
+    b.classList.add('arm'); b.textContent = '¿Seguro? Pulsa otra vez';
+    setTimeout(() => { b.classList.remove('arm'); b.textContent = 'Borrar proyecto'; }, 3000);
+    return;
+  }
+  const id = editor.id; editor.id = null; editor.pending = {}; clearTimeout(editor.timer);
+  editor.dlg.close();
+  if (id && api()) api().proyecto_borrar(id);
+};
+
+/* ---- Nuevo proyecto: nombre y para qué; al crearlo entras en él y se abre su editor ---- */
+const newProject = {
+  dlg: $('newProj'), busy: false,
+  open(name = '') {
+    $('npName').value = name; $('npDesc').value = ''; this.check();
+    if (!this.dlg.open) this.dlg.showModal();
+    setTimeout(() => { $('npName').focus(); $('npName').select(); }, 40);
+  },
+  check() { $('npOk').disabled = !$('npName').value.trim() || this.busy; },
+  async create() {
+    const name = $('npName').value.trim();
+    if (!name || this.busy || !api()) return;
+    this.busy = true; this.check();
+    const d = await api().proyecto_crear(name, $('npDesc').value.trim());
+    this.busy = false;
+    this.dlg.close();
+    if (d) { editor.fill(d); editor.show(); editor.saved('Creado: ya estás dentro. Añádele instrucciones, documentos o dónde buscar.'); }
+  }
+};
+$('npName').addEventListener('input', () => newProject.check());
+$('npDesc').addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); newProject.create(); } });
+$('npForm').addEventListener('submit', (e) => { e.preventDefault(); newProject.create(); });
+$('npCancel').onclick = () => newProject.dlg.close();
+newProject.dlg.addEventListener('click', (e) => { if (e.target === newProject.dlg) newProject.dlg.close(); });
+
+/* ---- Buscador (⌘K): proyectos y chats al momento por el título; y, al rato, también por lo que se habló ---- */
+function highlight(el, text, words) {
+  el.textContent = '';
+  if (!words.length) { el.textContent = text; return; }
+  const chars = [...text], map = []; let f = '';
+  chars.forEach((ch, i) => { const x = fold(ch); for (let k = 0; k < x.length; k++) map.push(i); f += x; });
+  const on = new Array(chars.length).fill(false);
+  words.forEach(w => { for (let at = f.indexOf(w); at !== -1; at = f.indexOf(w, at + w.length)) for (let k = at; k < at + w.length; k++) on[map[k]] = true; });
+  let buf = '', cur = false;
+  const flush = () => { if (!buf) return; if (cur) { const m = document.createElement('mark'); m.textContent = buf; el.appendChild(m); } else el.appendChild(document.createTextNode(buf)); buf = ''; };
+  chars.forEach((ch, i) => { if (on[i] !== cur) { flush(); cur = on[i]; } buf += ch; });
+  flush();
+}
+const finder = {
+  dlg: $('finder'), idx: { proyectos: [], chats: [] }, items: [], sel: 0, content: [], timer: null, seq: 0,
+  async open() {
+    $('fdInput').value = ''; this.content = []; this.sel = 0;
+    if (!this.dlg.open) this.dlg.showModal();
+    $('fdInput').focus();
+    this.render();
+    if (api()) { this.idx = (await api().buscador_indice()) || this.idx; if (this.dlg.open) this.render(); }
+  },
+  typed() {
+    this.sel = 0; this.content = []; this.render();
+    clearTimeout(this.timer);
+    const q = $('fdInput').value.trim();
+    if (q.length < 2 || !api()) return;
+    this.timer = setTimeout(async () => {
+      const n = ++this.seq, r = await api().buscador_contenido(q);
+      if (n === this.seq && $('fdInput').value.trim() === q) { this.content = r || []; this.render(); }
+    }, 220);
+  },
+  row(kind, icon, title, meta, right, words, run) {
+    const b = document.createElement('button'); b.className = 'fr' + (kind === 'proj' ? ' is-proj' : ''); b.setAttribute('role', 'option');
+    b.innerHTML = '<span class="fr-ic"></span><span class="fr-b"><span class="fr-n"></span><span class="fr-m"></span></span><span class="fr-w"></span>';
+    b.querySelector('.fr-ic').innerHTML = icon;
+    highlight(b.querySelector('.fr-n'), title, words);
+    b.querySelector('.fr-m').textContent = meta; b.querySelector('.fr-m').hidden = !meta;
+    b.querySelector('.fr-w').textContent = right || '';
+    const i = this.items.length;
+    b.onmousemove = () => { if (this.sel !== i) { this.sel = i; this.paint(); } };
+    b.onclick = () => this.go(i);
+    this.items.push({ el: b, run });
+    return b;
+  },
+  render() {
+    const box = $('fdRes'); box.innerHTML = ''; this.items = [];
+    const raw = $('fdInput').value.trim(), words = fold(raw).split(/\s+/).filter(Boolean);
+    const hit = (t) => words.every(w => fold(t).includes(w));
+    let projs = this.idx.proyectos || [], chats = this.idx.chats || [];
+    if (words.length) {
+      projs = projs.filter(p => hit(p.nombre + ' ' + (p.descripcion || '')));
+      chats = chats.filter(c => hit(c.title + ' ' + (c.proyecto_nombre || '')));
+    } else { projs = projs.slice(0, 5); chats = chats.slice(0, 8); }
+    const seen = new Set(chats.map(c => c.id)), byId = new Map((this.idx.chats || []).map(c => [c.id, c]));
+    const inside = this.content.filter(r => byId.has(r.id) && !seen.has(r.id)).map(r => ({ ...byId.get(r.id), dicho: r.pedido }));
+    const head = (t) => { const h = document.createElement('div'); h.className = 'fd-h'; h.textContent = t; box.appendChild(h); };
+    const chatMeta = (c) => [c.proyecto_nombre && '📁 ' + c.proyecto_nombre, c.telegram && 'Telegram', c.iphone && 'iPhone'].filter(Boolean).join(' · ');
+    const openChat = (c) => () => jarvis.onOpenChat(c.id);
+    if (projs.length) {
+      head('Proyectos');
+      projs.slice(0, 8).forEach(p => box.appendChild(this.row('proj', ICO.folder, p.nombre,
+        (p.id === projState.current ? 'Estás aquí · ' : '') + (p.descripcion || projMeta(p)), '', words,
+        () => api() && api().proyecto_entrar(p.id))));
+    }
+    if (chats.length) {
+      head(words.length ? 'Chats' : 'Chats recientes');
+      chats.slice(0, 20).forEach(c => box.appendChild(this.row('chat', ICO.chat, c.title, chatMeta(c), when(c.when), words, openChat(c))));
+    }
+    if (inside.length) {
+      head('Se habló de ello');
+      inside.slice(0, 15).forEach(c => box.appendChild(this.row('chat', ICO.chat, c.title,
+        '«' + c.dicho + '»' + (c.proyecto_nombre ? ' · 📁 ' + c.proyecto_nombre : ''), when(c.when), [], openChat(c))));
+    }
+    if (raw && !(this.idx.proyectos || []).some(p => fold(p.nombre) === fold(raw))) {
+      head('Crear');
+      box.appendChild(this.row('new', ICO.plus, `Nuevo proyecto «${raw}»`, 'Con su propio contexto: instrucciones, documentos y dónde buscar', '', [],
+        () => newProject.open(raw)));
+    }
+    if (!this.items.length) {
+      box.innerHTML = '<div class="fd-empty">Aún no hay chats ni proyectos.</div>';
+    } else if (words.length && !projs.length && !chats.length && !inside.length) {
+      const e = document.createElement('div'); e.className = 'fd-empty'; e.textContent = `Nada con «${raw}» en tus chats ni proyectos.`;
+      box.prepend(e);
+    }
+    this.sel = Math.min(this.sel, Math.max(0, this.items.length - 1));
+    this.paint();
+  },
+  paint() {
+    this.items.forEach((it, i) => it.el.classList.toggle('sel', i === this.sel));
+    const el = this.items[this.sel] && this.items[this.sel].el; if (el) el.scrollIntoView({ block: 'nearest' });
+  },
+  move(d) { if (this.items.length) { this.sel = (this.sel + d + this.items.length) % this.items.length; this.paint(); } },
+  go(i = this.sel) { const it = this.items[i]; if (!it) return; this.dlg.close(); it.run(); }
+};
+$('fdInput').addEventListener('input', () => finder.typed());
+$('fdInput').addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowDown') { e.preventDefault(); finder.move(1); }
+  else if (e.key === 'ArrowUp') { e.preventDefault(); finder.move(-1); }
+  else if (e.key === 'Enter') { e.preventDefault(); finder.go(); }
+});
+finder.dlg.addEventListener('click', (e) => { if (e.target === finder.dlg) finder.dlg.close(); });
+
+window.addEventListener('pywebviewready', () => api().ready());
+</script>
+</body>
+</html>

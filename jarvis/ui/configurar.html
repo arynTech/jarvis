@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Configuración</title>
+<style>
+/* Configuración de Jarvis (configurar.py): qué cerebro usa y con qué voz habla. Mismo diseño que la ventana. */
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{background:#ECECEA;font-family:'Geist','Segoe UI',ui-sans-serif,system-ui,-apple-system,sans-serif;color:#1A1A1C;
+  -webkit-font-smoothing:antialiased;padding:22px 16px 40px}
+button,input,select{font:inherit;color:inherit}
+.wrap{max-width:720px;margin:0 auto;display:grid;gap:14px}
+.card{background:#fff;border-radius:20px;padding:26px 28px;box-shadow:0 0 0 1px rgba(0,0,0,.045),0 1px 2px rgba(0,0,0,.04)}
+.head{display:flex;gap:16px;align-items:center}
+.orb{flex:none;width:42px;height:42px;border-radius:50%;
+  background:radial-gradient(circle at 35% 30%,#7FE0D4 0,#1E9C90 45%,#126B62 100%);
+  box-shadow:0 0 0 7px rgba(60,190,175,.13)}
+.busy .orb{background:radial-gradient(circle at 35% 30%,#B9A8FF 0,#6E50E8 45%,#4128B0 100%);
+  box-shadow:0 0 0 7px rgba(120,90,255,.14);animation:breathe 1.6s ease-in-out infinite}
+@keyframes breathe{50%{transform:scale(1.07)}}
+h1{font-size:22px;font-weight:600;letter-spacing:-.02em;margin:0 0 4px}
+h2{font-size:16px;font-weight:600;letter-spacing:-.01em;margin:0 0 4px}
+.lead{font-size:14px;line-height:1.55;color:#4A4A50;margin:0}
+.sub{font-size:13px;line-height:1.5;color:#6B6B70;margin:0 0 16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.pick{position:relative;border-radius:12px;padding:11px 12px;box-shadow:0 0 0 1px #E2E2DF;cursor:pointer;
+  font-size:13.5px;font-weight:550;line-height:1.3;background:#fff;text-align:left;border:0;min-height:58px}
+.pick small{display:block;font-weight:400;color:#8A8A90;font-size:11.5px;margin-top:3px}
+.pick:hover{background:#FAFAF9}
+.pick[aria-pressed=true]{box-shadow:0 0 0 2px #1B8278;background:#F3FBFA}
+.pick:focus-visible,.btn:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #1B8278;outline-offset:2px}
+.panel{margin-top:16px;display:grid;gap:12px}
+.field{display:grid;gap:5px}
+.field label{font-size:12.5px;font-weight:600;color:#4A4A50}
+.field input,.field select{width:100%;border:0;border-radius:10px;padding:10px 12px;font-size:14px;background:#F6F6F4;
+  box-shadow:inset 0 0 0 1px #E2E2DF}
+.hint{font-size:12.5px;line-height:1.5;color:#6B6B70;margin:0}
+.warn{font-size:12.5px;line-height:1.5;color:#7A5200;background:#FFF6DF;border-radius:10px;padding:9px 12px;margin:0}
+.row{display:flex;gap:10px;align-items:end;flex-wrap:wrap}
+.row .field{flex:1;min-width:200px}
+.btn{border:0;border-radius:10px;padding:10px 16px;font-size:13.5px;font-weight:600;cursor:pointer;white-space:nowrap;
+  background:#1A1A1C;color:#fff}
+.btn:hover{background:#333336}
+.btn.sec{background:#F2F2F0;color:#1A1A1C}
+.btn.sec:hover{background:#E8E8E5}
+.btn:disabled{opacity:.45;cursor:default}
+a{color:#1B8278;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+.status{font-size:13.5px;line-height:1.55;min-height:21px;color:#4A4A50;margin:0}
+.status.err{color:#B3261E}
+.status.ok{color:#1B8278;font-weight:600}
+.foot{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.foot .status{flex:1;min-width:220px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){.busy .orb{animation:none}}
+</style>
+</head>
+<body>
+<div class="wrap" id="wrap">
+  <header class="card head">
+    <div class="orb" aria-hidden="true"></div>
+    <div>
+      <h1 id="hola">Hola, soy Jarvis</h1>
+      <p class="lead" id="lead">Antes de empezar, dime con qué inteligencia artificial quieres que piense y con qué voz
+        quieres que hable. Puedes cambiarlo cuando quieras.</p>
+    </div>
+  </header>
+
+  <section class="card" aria-labelledby="t1">
+    <h2 id="t1">1. Cerebro</h2>
+    <p class="sub">Elige tu proveedor de IA. Usa tu cuenta o tu clave: nada pasa por servidores de Jarvis.</p>
+    <div class="grid" id="provs" role="group" aria-label="Proveedor de IA"></div>
+
+    <div class="panel" id="panel" hidden>
+      <p class="warn" id="nota" hidden></p>
+      <div id="chatgpt" hidden>
+        <div class="row">
+          <p class="hint" style="flex:1;min-width:220px">Se abrirá el navegador con la página de OpenAI: entra con tu
+            cuenta de ChatGPT y vuelve aquí. Jarvis no ve tu contraseña.</p>
+          <button class="btn" id="btnChatgpt" type="button">Entrar con ChatGPT</button>
+        </div>
+      </div>
+      <div class="field" id="fUrl" hidden>
+        <label for="url">Dirección de la API</label>
+        <input id="url" type="url" placeholder="https://…/v1" autocomplete="off" spellcheck="false">
+      </div>
+      <div class="field" id="fClave" hidden>
+        <label for="clave">Clave de API <a id="crear" hidden>Crear una</a></label>
+        <input id="clave" type="password" autocomplete="off" spellcheck="false" placeholder="Pégala aquí">
+        <p class="hint" id="claveHint">Se guarda en el almacén seguro de tu sistema (Llavero o credenciales de
+          Windows), nunca en un archivo.</p>
+      </div>
+      <div class="row" id="fModelo" hidden>
+        <div class="field">
+          <label for="modelo">Modelo</label>
+          <input id="modelo" list="modelos" autocomplete="off" spellcheck="false" placeholder="El recomendado">
+          <datalist id="modelos"></datalist>
+        </div>
+        <button class="btn sec" id="btnModelos" type="button">Ver modelos</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="t2">
+    <h2 id="t2">2. Voz</h2>
+    <p class="sub">La gratuita funciona sin cuenta. Si tienes clave de otro servicio, puedes usarlo.</p>
+    <div class="grid" id="voces" role="group" aria-label="Voz">
+      <button class="pick" type="button" data-v="edge">Gratuita<small>Neuronal, sin cuenta</small></button>
+      <button class="pick" type="button" data-v="elevenlabs">ElevenLabs<small>Con tu clave</small></button>
+      <button class="pick" type="button" data-v="openai">OpenAI<small>Con tu clave de OpenAI</small></button>
+      <button class="pick" type="button" data-v="say">Del sistema<small>Sin internet</small></button>
+    </div>
+    <div class="panel">
+      <div class="field" id="fEdge">
+        <label for="edge">Voz</label>
+        <select id="edge"></select>
+      </div>
+      <div id="fEleven" hidden style="display:grid;gap:12px">
+        <div class="field">
+          <label for="ekey">Clave de ElevenLabs <a id="crearE">Crear una</a></label>
+          <input id="ekey" type="password" autocomplete="off" spellcheck="false" placeholder="Pégala aquí">
+        </div>
+        <div class="field">
+          <label for="evoz">Id de la voz (opcional)</label>
+          <input id="evoz" autocomplete="off" spellcheck="false">
+        </div>
+      </div>
+      <p class="hint" id="vHint"></p>
+      <div><button class="btn sec" id="btnVoz" type="button">Probar la voz</button></div>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="t3">
+    <h2 id="t3">3. Sobre ti</h2>
+    <div class="field">
+      <label for="usuario">¿Cómo quieres que te llame? (opcional)</label>
+      <input id="usuario" autocomplete="off" maxlength="40">
+    </div>
+  </section>
+
+  <footer class="card foot">
+    <p class="status" id="status" role="status" aria-live="polite"></p>
+    <button class="btn" id="btnGuardar" type="button">Guardar y probar</button>
+    <button class="btn" id="btnEmpezar" type="button" hidden>Empezar</button>
+  </footer>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const api = () => window.pywebview && window.pywebview.api;
+let S = null, prov = '', motor = 'edge';
+const NOTAS = {
+  'claude-code': 'Anthropic no permite que aplicaciones de terceros ofrezcan el inicio de sesión de claude.ai, así que ' +
+    'aquí se entra con clave de API. Si ya usas Claude Code en este ordenador, puedes dejar la clave vacía: se usará ' +
+    'tu propia sesión de Claude Code, bajo las condiciones de tu plan.',
+  'codex': 'Usa tu plan de ChatGPT a través de Codex, el programa oficial de OpenAI. OpenAI lo permite en ' +
+    'aplicaciones locales y de código abierto como esta.',
+  'gemini': 'Google solo permite entrar con la cuenta dentro de su propio programa, así que aquí va con clave de API. ' +
+    'La de AI Studio tiene nivel gratuito.',
+  'ollama': 'Modelos que corren en tu ordenador, gratis y sin cuenta. Necesitas tener Ollama abierto y un modelo ' +
+    'descargado que admita herramientas (por ejemplo, qwen3 o llama3.1).',
+};
+function say(msg, kind) { const s = $('status'); s.textContent = msg || ''; s.className = 'status' + (kind ? ' ' + kind : ''); }
+function busy(on) { $('wrap').classList.toggle('busy', on); document.querySelectorAll('.btn').forEach(b => b.disabled = on); }
+function P(id) { return S.proveedores.find(p => p.id === id); }
+
+function pintaProveedores() {
+  const sub = {clave: 'Clave de API', sesion: 'Inicio de sesión', clave_o_sesion: 'Clave de API', nada: 'Sin cuenta'};
+  $('provs').replaceChildren(...S.proveedores.map(p => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'pick'; b.dataset.p = p.id; b.setAttribute('aria-pressed', 'false');
+    b.append(p.nombre);
+    const s = document.createElement('small'); s.textContent = sub[p.acceso] + (p.tiene_clave ? ' · guardada' : '');
+    b.append(s);
+    b.onclick = () => elige(p.id);
+    return b;
+  }));
+}
+function elige(id, modelo) {
+  prov = id; const p = P(id);
+  document.querySelectorAll('#provs .pick').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.p === id)));
+  $('panel').hidden = false;
+  $('nota').hidden = !NOTAS[id]; $('nota').textContent = NOTAS[id] || '';
+  $('chatgpt').hidden = id !== 'codex';
+  $('fUrl').hidden = !p.pide_url;
+  $('url').placeholder = id === 'ollama' ? 'http://localhost:11434/v1 (déjalo vacío si Ollama está en este ordenador)' : 'https://…/v1';
+  $('fClave').hidden = p.acceso === 'sesion' || p.acceso === 'nada';
+  $('clave').value = '';
+  $('clave').placeholder = p.tiene_clave ? 'Ya hay una guardada (déjalo vacío para seguir con ella)' : 'Pégala aquí';
+  $('crear').hidden = !p.web;
+  $('fModelo').hidden = id === 'codex';
+  $('modelo').value = modelo || '';
+  $('modelo').placeholder = p.modelo ? 'El recomendado: ' + p.modelo : 'Escribe o elige un modelo';
+  $('modelos').replaceChildren();
+  say('');
+}
+async function verModelos() {
+  if (!api() || !prov) return;
+  busy(true); say('Pidiendo la lista de modelos…');
+  let ids = [];
+  try { ids = await api().modelos(prov, $('clave').value, $('url').value); } catch (e) {}
+  busy(false);
+  $('modelos').replaceChildren(...ids.map(m => { const o = document.createElement('option'); o.value = m; return o; }));
+  say(ids.length ? `${ids.length} modelos: escribe o despliega el campo para elegir.` :
+      'No he podido pedir la lista (¿falta la clave?). Puedes escribir el nombre del modelo a mano.');
+  if (ids.length) $('modelo').focus();
+}
+function eligeVoz(v) {
+  motor = v;
+  document.querySelectorAll('#voces .pick').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === v)));
+  $('fEdge').hidden = v !== 'edge';
+  $('fEleven').hidden = v !== 'elevenlabs';
+  $('vHint').textContent = {
+    edge: 'Voces neuronales en línea de Microsoft Edge: gratis y sin cuenta. Necesita internet; sin conexión, Jarvis habla con la voz del sistema.',
+    elevenlabs: S.voz.elevenlabs_clave ? 'Ya hay una clave de ElevenLabs guardada: deja el campo vacío para seguir con ella.' : 'De pago por caracteres, con tu propia cuenta de ElevenLabs.',
+    openai: S.voz.openai_clave ? 'Usa la clave de OpenAI que ya tienes guardada. De pago por uso.' : 'Necesita una clave de API de OpenAI: elige OpenAI arriba una vez para guardarla, o ponla en .env.',
+    say: 'La voz que trae tu sistema. Suena más robótica, pero funciona sin internet.',
+  }[v];
+}
+function vozActual() { return {motor, edge: $('edge').value, elevenlabs_clave: $('ekey').value, elevenlabs_voz: $('evoz').value}; }
+
+async function guardar() {
+  if (!api()) return;
+  if (!prov) { say('Elige primero un proveedor de IA.', 'err'); return; }
+  busy(true); say('Guardando y comprobando que todo funciona (puede tardar un poco)…');
+  let r;
+  try {
+    r = await api().guardar({proveedor: prov, clave: $('clave').value, modelo: $('modelo').value, base_url: $('url').value,
+                             usuario: $('usuario').value, voz: vozActual()});
+  } catch (e) { r = {ok: false, msg: String(e)}; }
+  busy(false);
+  say(r.msg, r.ok ? 'ok' : 'err');
+  if (r.ok) { $('clave').value = ''; $('ekey').value = ''; $('btnEmpezar').hidden = false; $('btnGuardar').className = 'btn sec'; $('btnEmpezar').focus(); }
+}
+
+let iniciado = false;
+async function inicio() {
+  if (iniciado) return;
+  iniciado = true;
+  S = await api().estado();
+  document.title = S.nombre + ': configuración';
+  $('hola').textContent = 'Hola, soy ' + S.nombre;
+  if (S.caducada) $('lead').textContent = 'Tu proveedor de IA ha rechazado mis credenciales. Revísalas aquí y vuelvo a estar listo.';
+  pintaProveedores();
+  $('usuario').value = S.usuario || '';
+  $('url').value = S.base_url || '';
+  $('evoz').value = S.voz.elevenlabs_voz || '';
+  if (S.proveedor) elige(S.proveedor, S.modelo);
+  eligeVoz(['edge', 'elevenlabs', 'openai', 'say'].includes(S.voz.motor) ? S.voz.motor : 'edge');
+  const sel = $('edge');
+  const pon = lista => sel.replaceChildren(...lista.map(([id, txt]) => { const o = document.createElement('option'); o.value = id; o.textContent = txt; return o; }));
+  pon([[S.voz.edge, S.voz.edge]]);
+  api().voces().then(l => { pon(l.some(v => v[0] === S.voz.edge) ? l : [[S.voz.edge, S.voz.edge], ...l]); sel.value = S.voz.edge; }).catch(() => {});
+  if (S.falta && !S.caducada && S.proveedor) say(S.falta);
+}
+document.querySelectorAll('#voces .pick').forEach(b => b.onclick = () => eligeVoz(b.dataset.v));
+$('btnModelos').onclick = verModelos;
+$('btnGuardar').onclick = guardar;
+$('btnEmpezar').onclick = () => api() && api().empezar();
+$('crear').onclick = () => api() && api().abrir(prov);
+$('crearE').onclick = () => api() && api().abrir('elevenlabs');
+$('btnChatgpt').onclick = async () => {
+  busy(true); say('Se ha abierto el navegador: entra con tu cuenta de ChatGPT y vuelve aquí…');
+  let r; try { r = await api().entrar_chatgpt(); } catch (e) { r = {ok: false, msg: String(e)}; }
+  busy(false); say(r.msg, r.ok ? 'ok' : 'err');
+};
+$('btnVoz').onclick = async () => {
+  busy(true); say('Probando la voz…');
+  let r; try { r = await api().probar_voz(vozActual()); } catch (e) { r = {ok: false, msg: String(e)}; }
+  busy(false); say(r.msg, r.ok ? '' : 'err');
+};
+window.addEventListener('pywebviewready', inicio);
+if (api()) inicio();
+</script>
+</body>
+</html>

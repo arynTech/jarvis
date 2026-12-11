@@ -1,0 +1,10 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Inicio Prueba</title></head><body><main>
+<h1>Asignatura de prueba</h1><p id="estado">sin pulsar</p>
+<a href="pagina2.html">Siguiente página</a>
+<button onclick="document.getElementById('estado').textContent='cambiado por JS'">Cambiar texto</button>
+<button id="verdad">Solo de verdad</button>
+<a href="apuntes.pdf">Apuntes tema 1</a>
+<a href="subir.html">Ir a subir</a>
+<a href="login/index.html">Entrar</a>
+<script>document.getElementById('verdad').addEventListener('click', e => { if (e.isTrusted) document.getElementById('estado').textContent = 'pulsado de verdad'; });</script>
+</main></body></html>

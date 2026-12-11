@@ -1,0 +1,12 @@
+# Mismo código en el Mac y en Windows: en git todo va con LF (si no, cada lado ve el archivo entero cambiado).
+* text=auto eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+*.vbs text eol=crlf
+*.icns binary
+*.ico binary
+*.png binary
+*.exe binary
+*.caf binary
+*.pdf binary

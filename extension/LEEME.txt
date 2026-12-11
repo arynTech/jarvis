@@ -1,0 +1,55 @@
+Extensión de Jarvis para Chrome (prototipo)
+===========================================
+
+Con ella Jarvis usa tu Chrome de siempre, con tus sesiones ya iniciadas, en vez de abrir un Chrome aparte.
+Trabaja en pestañas de fondo, en un grupo plegado llamado «Jarvis». Los clics van directos a la página:
+no mueven tu ratón ni ponen Chrome delante, así que puedes seguir haciendo lo tuyo.
+
+Es gratis: se carga desde esta carpeta, sin la Chrome Web Store.
+
+Instalar (una vez)
+------------------
+1. En Chrome, abre chrome://extensions
+2. Activa «Modo de desarrollador» (arriba a la derecha).
+3. Pulsa «Cargar descomprimida» y elige ESTA carpeta (extension, dentro de la de Jarvis).
+4. Si quieres que Jarvis pueda subir archivos a webs: en la tarjeta de Jarvis, «Detalles» →
+   activa «Permitir acceso a URLs de archivo».
+5. Abre Jarvis. En unos segundos (como mucho 30) el icono de Jarvis en Chrome muestra «on».
+
+No borres ni muevas esta carpeta: Chrome la carga desde aquí.
+
+Varios perfiles de Chrome
+-------------------------
+Carga la extensión en cada perfil que quieras que use Jarvis (los pasos 1-4 en cada uno). Cada perfil se
+conecta por su cuenta y no se quitan la conexión entre ellos.
+
+Para qué es cada perfil se dice en el archivo perfiles_chrome.json de la carpeta .jarvis de tu usuario
+(~/.jarvis en el Mac, %USERPROFILE%\.jarvis en Windows):
+- "chrome": la carpeta del perfil (Default, Profile 2…).
+- "para": para qué lo usas. Claude lo lee para elegir.
+- "webs": dominios que siempre van en ese perfil (ejemplo.com incluye app.ejemplo.com).
+- "por_defecto": el perfil cuando no hay otra pista.
+
+Al abrir una web, Jarvis elige el perfil así:
+1. El que le digas («entra en Instagram desde el de trabajo»).
+2. El de las "webs" del archivo.
+3. El perfil que más ha visitado esa web, según su historial.
+4. El de por defecto.
+Y te dice qué perfil ha usado. Si ese perfil no está abierto, lo abre sin ventana.
+
+Si cambias la extensión (archivos de esta carpeta), en chrome://extensions pulsa el botón de recargar de la
+tarjeta de Jarvis en CADA perfil.
+
+Lo que verás
+------------
+- Un grupo de pestañas «Jarvis» plegado. Puedes abrirlo para mirar qué hace.
+- Mientras Jarvis usa una pestaña sale la barra «Jarvis ha empezado a depurar este navegador».
+  Se va sola unos 20 s después de que termine. No la canceles mientras trabaja.
+- Si una web pide iniciar sesión, Jarvis te pone esa pestaña delante para que entres tú.
+  Jarvis nunca escribe contraseñas.
+
+Volver a como estaba
+--------------------
+1. En el archivo .env de Jarvis, cambia JARVIS_CHROME_EXT=1 por JARVIS_CHROME_EXT=0.
+2. En chrome://extensions, quita «Jarvis».
+3. Reinicia Jarvis.

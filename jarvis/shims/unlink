@@ -1,0 +1,6 @@
+#!/bin/sh
+# rm y unlink de Jarvis (ver saferm.py): lo que nombran va a la Papelera.
+here=${0%/*}
+py="$here/../../.venv/bin/python"
+[ -x "$py" ] || py=/usr/bin/python3
+exec "$py" -I -S "$here/saferm.py" "${0##*/}" "$@"

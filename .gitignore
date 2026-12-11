@@ -1,0 +1,55 @@
+# ── Secretos y configuración local: nunca a git ──────────────────────────────────────────────────────────────
+.env
+.env.*
+!.env.example
+*.pem
+*.p8
+*.p12
+*.key
+*.mobileprovision
+secrets.*
+credentials*.json
+
+# ── Entornos, cachés y compilados ────────────────────────────────────────────────────────────────────────────
+.venv/
+venv/
+runtime/
+modelos/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+build/
+dist/
+
+# ── Lo que se construye en cada equipo ───────────────────────────────────────────────────────────────────────
+construccion/dist/
+construccion/build/
+Jarvis.exe
+oido/*.app/
+lanzador/build/
+lanzador/*.app/
+micro-remoto/node_modules/
+micro-remoto/config.json
+micro-remoto/bin/
+
+# ── Xcode (app del iPhone) ───────────────────────────────────────────────────────────────────────────────────
+iphone/**/xcuserdata/
+iphone/**/DerivedData/
+iphone/**/build/
+iphone/**/*.xcarchive
+iphone/**/*.ipa
+iphone/**/Local.xcconfig
+
+# ── Sistema, editores y asistentes ───────────────────────────────────────────────────────────────────────────
+.DS_Store
+._*
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+.claude/
+respaldo-*/
+*.log

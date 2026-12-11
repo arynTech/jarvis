@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0d10">
+<meta name="color-scheme" content="dark">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Micro">
+<meta name="referrer" content="no-referrer">
+<title>Micro Remoto</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+  :root {
+    --bg: #0b0d10;
+    --surface: #14181d;
+    --surface-2: #1c2128;
+    --line: #262c35;
+    --text: #eef1f5;
+    --muted: #8b95a3;
+    --faint: #5d6674;
+    --accent: #ff5a36;
+    --ok: #3ddc97;
+    --warn: #ffb547;
+    --err: #ff4d5e;
+    --off: #6b7482;
+    --lvl: 0;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; background: var(--bg); color: var(--text); }
+  body {
+    font: 16px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+    overscroll-behavior: none;
+  }
+  button, input { font: inherit; color: inherit; }
+  button { touch-action: manipulation; -webkit-user-select: none; user-select: none; cursor: pointer; }
+
+  .app {
+    min-height: 100%;
+    min-height: 100dvh;
+    max-width: 480px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    padding:
+      calc(env(safe-area-inset-top) + 16px)
+      calc(env(safe-area-inset-right) + 20px)
+      calc(env(safe-area-inset-bottom) + 18px)
+      calc(env(safe-area-inset-left) + 20px);
+  }
+
+  /* cabecera */
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .brand { display: flex; flex-direction: column; min-width: 0; }
+  .brand-name { font-weight: 650; font-size: 17px; letter-spacing: -0.01em; }
+  .brand-sub { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0;
+    padding: 6px 12px 6px 10px; border-radius: 999px;
+    background: var(--surface); border: 1px solid var(--line);
+    font-size: 13px; font-weight: 550; white-space: nowrap;
+  }
+  .pill i { width: 8px; height: 8px; border-radius: 50%; background: var(--off); }
+  .pill[data-tone="live"] i { background: var(--accent); animation: pulse 1.6s ease-out infinite; }
+  .pill[data-tone="ok"] i { background: var(--ok); }
+  .pill[data-tone="warn"] i { background: var(--warn); }
+  .pill[data-tone="err"] i { background: var(--err); }
+  @keyframes pulse {
+    0% { box-shadow: 0 0 0 0 rgba(255, 90, 54, .55); }
+    70%, 100% { box-shadow: 0 0 0 8px rgba(255, 90, 54, 0); }
+  }
+
+  /* botón central */
+  .stage { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 28px 0 20px; }
+  .orb {
+    position: relative; width: 216px; height: 216px; padding: 0;
+    border: 0; border-radius: 50%; background: none;
+    display: grid; place-items: center;
+  }
+  .orb:focus-visible { outline: 2px solid var(--accent); outline-offset: 6px; }
+  .core {
+    position: relative; z-index: 2;
+    width: 136px; height: 136px; border-radius: 50%;
+    display: grid; place-items: center;
+    background: var(--surface-2); border: 1px solid var(--line);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, .4);
+    transition: transform .18s cubic-bezier(.2, .8, .2, 1), background-color .25s ease, border-color .25s ease;
+  }
+  .orb:active .core { transform: scale(.95); }
+  .core svg { width: 46px; height: 46px; fill: var(--text); }
+  .ic-play { margin-left: 5px; }
+  .ic-stop { display: none; }
+  .orb[aria-pressed="true"] .core { background: var(--accent); border-color: transparent; }
+  .orb[aria-pressed="true"] .ic-play { display: none; }
+  .orb[aria-pressed="true"] .ic-stop { display: block; }
+  .ring {
+    position: absolute; inset: 0; border-radius: 50%;
+    border: 1.5px solid var(--accent);
+    opacity: 0; transform: scale(.66);
+    transition: opacity .3s ease;
+  }
+  .orb[aria-pressed="true"] .r1 { opacity: calc(.14 + var(--lvl) * .55); transform: scale(calc(.7 + var(--lvl) * .16)); }
+  .orb[aria-pressed="true"] .r2 { opacity: calc(.08 + var(--lvl) * .38); transform: scale(calc(.7 + var(--lvl) * .3)); }
+  .orb[aria-pressed="true"] .r3 { opacity: calc(.04 + var(--lvl) * .24); transform: scale(calc(.7 + var(--lvl) * .46)); }
+
+  .hint { color: var(--muted); font-size: 15px; min-height: 1.4em; text-align: center; font-variant-numeric: tabular-nums; }
+  .meter { display: block; width: 100%; max-width: 300px; height: 40px; }
+  .err { color: var(--err); font-size: 13px; text-align: center; max-width: 320px; }
+  .err:empty { display: none; }
+
+  /* controles */
+  .controls { display: flex; flex-direction: column; gap: 10px; }
+  .seg {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px;
+    background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
+  }
+  .seg button {
+    border: 0; background: none; padding: 11px 8px; border-radius: 10px;
+    font-size: 15px; font-weight: 550; color: var(--muted);
+    transition: background-color .2s ease, color .2s ease;
+  }
+  .seg button[aria-checked="true"] {
+    background: var(--surface-2); color: var(--text);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05), 0 2px 8px rgba(0, 0, 0, .3);
+  }
+  .mode-note { color: var(--muted); font-size: 13px; text-align: center; min-height: 2.8em; padding: 0 8px; text-wrap: pretty; }
+
+  .vol {
+    display: grid; grid-template-columns: auto 1fr 3.4em; align-items: center; gap: 14px;
+    padding: 10px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
+    font-size: 15px;
+  }
+  .vol[hidden] { display: none; }
+  .vol output { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+  input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; height: 32px; background: transparent; touch-action: pan-x; }
+  input[type="range"]::-webkit-slider-runnable-track {
+    height: 4px; border-radius: 2px;
+    background: linear-gradient(to right, var(--accent) var(--fill, 12.5%), var(--line) var(--fill, 12.5%));
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 24px; height: 24px; margin-top: -10px; border-radius: 50%;
+    background: var(--text); box-shadow: 0 1px 4px rgba(0, 0, 0, .45);
+  }
+  input[type="range"]::-moz-range-track { height: 4px; border-radius: 2px; background: var(--line); }
+  input[type="range"]::-moz-range-progress { height: 4px; border-radius: 2px; background: var(--accent); }
+  input[type="range"]::-moz-range-thumb { width: 24px; height: 24px; border: 0; border-radius: 50%; background: var(--text); }
+
+  .foot { margin-top: 16px; color: var(--faint); font-size: 12.5px; text-align: center; font-variant-numeric: tabular-nums; }
+
+  .toast {
+    position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 24px);
+    max-width: calc(100% - 40px); padding: 10px 16px; border-radius: 12px;
+    background: var(--surface-2); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(0, 0, 0, .4);
+    font-size: 14px; text-align: center;
+    opacity: 0; transform: translate(-50%, 16px); pointer-events: none;
+    transition: opacity .25s ease, transform .25s cubic-bezier(.2, .8, .2, 1);
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  .blocked { position: fixed; inset: 0; display: grid; place-items: center; padding: 32px; background: var(--bg); text-align: center; }
+  .blocked[hidden] { display: none; }
+  .blocked h2 { font-size: 20px; margin-bottom: 8px; }
+  .blocked p { color: var(--muted); }
+
+  @media (prefers-reduced-motion: reduce) {
+    .pill[data-tone="live"] i { animation: none; }
+    .ring { display: none; }
+    .core, .toast, .seg button { transition: none; }
+  }
+</style>
+</head>
+<body>
+<main class="app">
+  <header class="top">
+    <div class="brand">
+      <span class="brand-name">Micro Remoto</span>
+      <span class="brand-sub" id="dev">Micrófono del Mac</span>
+    </div>
+    <div class="pill" id="pill" data-tone="off"><i></i><span id="pillText">Conectando…</span></div>
+  </header>
+
+  <section class="stage">
+    <button class="orb" id="play" type="button" aria-pressed="false" aria-label="Escuchar">
+      <span class="ring r3"></span><span class="ring r2"></span><span class="ring r1"></span>
+      <span class="core">
+        <svg class="ic-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 5.2c0-.8.9-1.3 1.6-.9l10 6.3c.6.4.6 1.4 0 1.8l-10 6.3c-.7.4-1.6-.1-1.6-.9z"/></svg>
+        <svg class="ic-stop" viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="6.5" width="11" height="11" rx="2.2"/></svg>
+      </span>
+    </button>
+    <p class="hint" id="hint">Toca para escuchar</p>
+    <canvas class="meter" id="meter" aria-hidden="true"></canvas>
+    <p class="err" id="err"></p>
+  </section>
+
+  <section class="controls">
+    <div class="seg" role="radiogroup" aria-label="Modo de escucha">
+      <button type="button" role="radio" data-mode="live" aria-checked="true">Directo</button>
+      <button type="button" role="radio" data-mode="bg" aria-checked="false">Pantalla apagada</button>
+    </div>
+    <p class="mode-note" id="modeNote"></p>
+    <label class="vol" id="volRow">
+      <span>Volumen</span>
+      <input type="range" id="vol" min="0" max="8" step="0.5" value="1">
+      <output id="volOut" for="vol">×1</output>
+    </label>
+  </section>
+
+  <footer class="foot" id="foot">&nbsp;</footer>
+</main>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="blocked" id="blocked" hidden>
+  <div>
+    <h2>Este enlace ya no funciona</h2>
+    <p>Se cambió desde el Mac. Escanea el código QR nuevo del panel.</p>
+  </div>
+</div>
+<audio id="bgaudio" preload="none" playsinline></audio>
+<script src="app.js"></script>
+</body>
+</html>

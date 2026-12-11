@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="referrer" content="no-referrer">
+<title>Micro Remoto · Panel</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<style>
+  :root {
+    --bg: #0b0d10;
+    --surface: #14181d;
+    --surface-2: #1c2128;
+    --line: #262c35;
+    --text: #eef1f5;
+    --muted: #8b95a3;
+    --faint: #5d6674;
+    --accent: #ff5a36;
+    --ok: #3ddc97;
+    --warn: #ffb547;
+    --err: #ff4d5e;
+    --off: #6b7482;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { background: var(--bg); color: var(--text); }
+  body {
+    font: 15px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    padding: 40px 16px 56px;
+  }
+  button, input, select { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  .wrap { max-width: 920px; margin: 0 auto; }
+
+  header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 28px; }
+  h1 { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; }
+  .lede { color: var(--muted); margin-top: 4px; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0;
+    padding: 7px 14px 7px 12px; border-radius: 999px;
+    background: var(--surface); border: 1px solid var(--line);
+    font-size: 13px; font-weight: 550; white-space: nowrap;
+  }
+  .pill i { width: 8px; height: 8px; border-radius: 50%; background: var(--off); }
+  .pill[data-tone="live"] i { background: var(--accent); animation: pulse 1.6s ease-out infinite; }
+  .pill[data-tone="ok"] i { background: var(--ok); }
+  .pill[data-tone="warn"] i { background: var(--warn); }
+  .pill[data-tone="err"] i { background: var(--err); }
+  @keyframes pulse {
+    0% { box-shadow: 0 0 0 0 rgba(255, 90, 54, .55); }
+    70%, 100% { box-shadow: 0 0 0 8px rgba(255, 90, 54, 0); }
+  }
+
+  .grid { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+  .col { display: flex; flex-direction: column; gap: 16px; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 22px; }
+  .card h2 { font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); margin-bottom: 16px; }
+
+  .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 18px; }
+  .tabs button {
+    border: 1px solid var(--line); background: none; border-radius: 999px; padding: 6px 12px;
+    font-size: 13px; color: var(--muted);
+  }
+  .tabs button[aria-selected="true"] { background: var(--surface-2); color: var(--text); border-color: #3a414c; }
+  .qr-box { display: grid; place-items: center; padding: 18px; background: #fff; border-radius: 14px; width: fit-content; margin: 0 auto; }
+  .qr { width: 232px; height: 232px; }
+  .qr img, .qr canvas { display: block; width: 232px !important; height: 232px !important; }
+  .qr-fallback { width: 232px; color: #333; font-size: 13px; text-align: center; }
+  .url { display: flex; gap: 8px; margin-top: 18px; }
+  .url code {
+    flex: 1; min-width: 0; padding: 10px 12px; border-radius: 10px; background: var(--bg); border: 1px solid var(--line);
+    font: 12.5px/1.4 ui-monospace, "SF Mono", Menlo, monospace; color: var(--muted);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .btn {
+    border: 1px solid var(--line); background: var(--surface-2); border-radius: 10px; padding: 9px 14px;
+    font-weight: 550; white-space: nowrap; transition: background-color .15s ease, border-color .15s ease;
+  }
+  .btn:hover { border-color: #3a414c; }
+  .btn.primary { background: var(--accent); border-color: transparent; color: #fff; }
+  .btn.danger { color: #ff8a95; }
+  .steps { margin-top: 18px; padding-left: 20px; color: var(--muted); font-size: 13.5px; display: grid; gap: 4px; }
+  .steps b { color: var(--text); font-weight: 550; }
+
+  .meter { height: 10px; border-radius: 5px; background: var(--bg); border: 1px solid var(--line); overflow: hidden; }
+  .meter span { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--ok), var(--warn) 70%, var(--accent)); transition: width .1s linear; }
+  .meter-note { color: var(--faint); font-size: 12.5px; margin-top: 8px; }
+  .field { display: grid; gap: 8px; margin-top: 18px; }
+  .field label { font-size: 13.5px; color: var(--muted); display: flex; justify-content: space-between; }
+  .field output { color: var(--text); font-variant-numeric: tabular-nums; }
+  select {
+    width: 100%; padding: 9px 12px; border-radius: 10px; background: var(--bg); border: 1px solid var(--line);
+  }
+  input[type="range"] { width: 100%; accent-color: var(--accent); }
+  .check { display: flex; align-items: center; gap: 10px; margin-top: 18px; font-size: 13.5px; color: var(--muted); cursor: pointer; }
+  .check input { width: 16px; height: 16px; accent-color: var(--accent); }
+  .row { display: flex; gap: 10px; align-items: center; margin-top: 20px; }
+  .err { color: var(--err); font-size: 13px; margin-top: 12px; }
+  .err:empty { display: none; }
+
+  .listeners { list-style: none; padding: 0; display: grid; gap: 8px; }
+  .listeners li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: 10px; background: var(--bg); border: 1px solid var(--line); font-size: 13.5px; }
+  .listeners .ip { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+  .listeners .meta { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .empty { color: var(--faint); font-size: 13.5px; }
+  .small { color: var(--muted); font-size: 13.5px; }
+
+  @media (max-width: 760px) {
+    body { padding-top: 24px; }
+    .grid { grid-template-columns: 1fr; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .pill[data-tone="live"] i { animation: none; }
+    .meter span { transition: none; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Micro Remoto</h1>
+      <p class="lede">Escucha el micrófono de este Mac desde tu móvil.</p>
+    </div>
+    <div class="pill" id="pill" data-tone="off"><i></i><span id="pillText">Conectando…</span></div>
+  </header>
+
+  <div class="grid">
+    <section class="card">
+      <h2>Abrir en el móvil</h2>
+      <div class="tabs" id="tabs" role="tablist"></div>
+      <div class="qr-box"><div class="qr" id="qr"></div></div>
+      <div class="url">
+        <code id="url">…</code>
+        <button class="btn" id="copy" type="button">Copiar</button>
+      </div>
+      <ol class="steps">
+        <li>Escanea el código con la cámara del móvil (misma Wi-Fi que el Mac).</li>
+        <li>Toca el botón grande para escuchar.</li>
+        <li>Para tenerla como app: <b>Compartir → Añadir a pantalla de inicio</b> (iPhone) o <b>⋮ → Añadir a pantalla de inicio</b> (Android).</li>
+      </ol>
+    </section>
+
+    <div class="col">
+      <section class="card">
+        <h2>Micrófono</h2>
+        <div class="meter" aria-hidden="true"><span id="meter"></span></div>
+        <p class="meter-note" id="meterNote">El micro solo se enciende mientras alguien escucha o este panel está a la vista.</p>
+        <div class="field">
+          <label for="device">Entrada</label>
+          <select id="device"></select>
+        </div>
+        <div class="field">
+          <label for="gain">Amplificar <output id="gainOut" for="gain">+0 dB</output></label>
+          <input type="range" id="gain" min="0" max="40" step="2" value="0">
+        </div>
+        <label class="check">
+          <input type="checkbox" id="voiceOnly">
+          <span>Solo voz: silencia el ruido del micro cuando nadie habla (lo que escuchas en el móvil)</span>
+        </label>
+        <label class="check" style="margin-top:10px">
+          <input type="checkbox" id="clean">
+          <span>Quitar zumbido eléctrico y ruido de fondo</span>
+        </label>
+        <div class="row">
+          <button class="btn" id="pause" type="button">Pausar micro</button>
+          <span class="small" id="pauseNote"></span>
+        </div>
+        <p class="err" id="err"></p>
+      </section>
+
+      <section class="card">
+        <h2>Escuchando ahora</h2>
+        <ul class="listeners" id="listeners"></ul>
+      </section>
+
+      <section class="card">
+        <h2>Enlace privado</h2>
+        <p class="small">Cualquiera con el enlace puede escuchar mientras este programa esté abierto. Si lo has compartido sin querer, cámbialo: los enlaces anteriores dejarán de funcionar.</p>
+        <div class="row"><button class="btn danger" id="newLink" type="button">Cambiar enlace</button></div>
+      </section>
+    </div>
+  </div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="/panel.js"></script>
+</body>
+</html>

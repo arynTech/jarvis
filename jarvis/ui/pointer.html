@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<style>
+  :root { --c: #3b82f6; --c2: #2563eb; --rgb: 37,99,235; }
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
+    font-family: -apple-system, "SF Pro Text", system-ui, sans-serif; -webkit-user-select: none; }
+  /* Cursor: avión de papel (Cursores propios, 18/30). La punta está en (0,0) del elemento y mira hacia +x;
+     .rot lo gira hacia donde vuela. Al hacer clic se pliega y se tiñe de azul, como si aterrizara. */
+  #cursor { position: absolute; left: 0; top: 0; z-index: 10; opacity: 0; will-change: transform;
+    transition: transform .8s cubic-bezier(.3,.9,.25,1), opacity .3s; }
+  #cursor.show { opacity: 1; }
+  #cursor .rot { position: absolute; left: 0; top: 0; transform-origin: 0 0; transition: transform .35s cubic-bezier(.3,.9,.3,1); }
+  #cursor svg { position: absolute; left: -28px; top: -16px; overflow: visible; transform-origin: 28px 16px;
+    filter: drop-shadow(0 1px 2px rgba(0,0,0,.35)); transition: transform .18s cubic-bezier(.3,.9,.3,1.4); }
+  #cursor polygon { stroke: #141416; stroke-width: 1.3; stroke-linejoin: round; transition: fill .15s, stroke .15s; }
+  #cursor .w1 { fill: #f2f0ea; } #cursor .w2 { fill: #cbc6b8; } #cursor .keel { fill: #8e8c99; }
+  #cursor .spark { stroke: #4d7cff; stroke-width: 1.6; stroke-linecap: round; opacity: 0; transition: opacity .15s; }
+  #cursor.click svg { transform: scale(.8); }
+  #cursor.click .w1 { fill: #4d7cff; } #cursor.click .w2 { fill: #3563e9; } #cursor.click .keel { fill: #1e3fa8; }
+  #cursor.click polygon { stroke: #fff; } #cursor.click .spark { opacity: 1; }
+  /* Estela: línea discontinua gris, corta y tenue, que sigue al avión mientras vuela */
+  #trail { position: absolute; left: 0; top: 0; width: 100%; height: 100%; z-index: 9; overflow: visible; }
+  #trail path { fill: none; stroke: rgba(128,128,140,.55); stroke-width: 1.5; stroke-dasharray: 4 5;
+    stroke-linecap: round; stroke-linejoin: round; }
+  /* Recuadro: borde grueso con un filo blanco por dentro (se ve igual sobre fondos claros, oscuros o de color) */
+  .box { position: absolute; box-sizing: border-box; border: 3px solid var(--c2); border-radius: 11px;
+    background: rgba(var(--rgb),.08);
+    box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.9), 0 0 0 5px rgba(var(--rgb),.2), 0 0 32px 2px rgba(var(--rgb),.45);
+    opacity: 0; transform: scale(1.08); transition: opacity .35s, transform .45s cubic-bezier(.2,.9,.25,1.1); }
+  /* Al aparecer late dos veces, para que la vista vaya a él a la primera */
+  .box::after { content: ''; position: absolute; inset: -3px; border-radius: 13px; }
+  .box.on::after { animation: beat 1s ease-out .4s 2; }
+  @keyframes beat { from { box-shadow: 0 0 0 0 rgba(var(--rgb),.6); } to { box-shadow: 0 0 0 20px rgba(var(--rgb),0); } }
+  /* Foco: el resto de la pantalla se oscurece un momento alrededor del recuadro y luego vuelve */
+  .spot { position: absolute; border-radius: 11px; box-shadow: 0 0 0 200vmax rgba(8,10,22,0);
+    transition: box-shadow .45s ease, opacity .5s; }
+  .spot.on { box-shadow: 0 0 0 200vmax rgba(8,10,22,.3); }
+  .ring { position: absolute; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%;
+    background: var(--c); opacity: 0; transform: scale(.2); transition: opacity .3s, transform .35s cubic-bezier(.2,.9,.25,1.1); }
+  .ring.on { animation: ping 1.6s ease-out .4s infinite; }
+  @keyframes ping { 0% { box-shadow: 0 0 0 0 rgba(59,130,246,.5); } 100% { box-shadow: 0 0 0 16px rgba(59,130,246,0); } }
+  .box.on, .ring.on, .bubble.on { opacity: 1 !important; transform: none !important; }
+  .bubble { position: absolute; max-width: 320px; background: #09090b; color: #f5f5f7; font-size: 14px; line-height: 19px;
+    padding: 7px 11px; border-radius: 11px; box-shadow: 0 8px 24px rgba(0,0,0,.35), inset 0 0 0 1px rgba(255,255,255,.08);
+    opacity: 0; transform: translateY(6px); transition: opacity .3s .15s, transform .35s .15s; }
+  .box.fade, .ring.fade, .bubble.fade, .spot.fade { transition: opacity .5s !important; opacity: 0 !important; }
+</style>
+</head>
+<body>
+<svg id="trail"><path d=""/></svg>
+<div id="cursor"><div class="rot">
+  <svg width="36" height="32" viewBox="-28 -16 36 32">
+    <polygon class="keel" points="-16.9,0.3 -20.8,4.6 -21.4,-3.5"/>
+    <polygon class="w2" points="0,0 -24,-12 -16.7,-0.2"/>
+    <polygon class="w1" points="0,0 -24,11.7 -16.7,-0.2"/>
+    <line class="spark" x1="3" y1="-4.5" x2="6" y2="-8.5"/>
+    <line class="spark" x1="3" y1="4.5" x2="6" y2="8.5"/>
+  </svg>
+</div></div>
+<script>
+  const cursor = document.getElementById('cursor');
+  const rot = cursor.querySelector('.rot');
+  let marks = [], cursorOn = false, pos = [0, 0], angle = -45, moveId = 0;
+
+  // Estela: se apuntan las posiciones por las que pasa la punta y se dibujan los últimos TRAIL_LEN px.
+  // Al pararse, cada punto caduca a los TRAIL_LIFE ms y la estela se recoge sola.
+  const trailPath = document.querySelector('#trail path');
+  const TRAIL_LEN = 70, TRAIL_LIFE = 400;
+  let trail = [], trailOffset = 0, trailTimer = null, trailUntil = 0;
+  const seg = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
+  function cursorXY() {
+    const t = getComputedStyle(cursor).transform;
+    if (!t || t === 'none') return pos;
+    const m = new DOMMatrixReadOnly(t); return [m.m41, m.m42];
+  }
+  function trailTick() {
+    const now = Date.now(), [x, y] = cursorXY(), last = trail[trail.length - 1];
+    if (!last || seg(last, [x, y]) > 0.7) trail.push([x, y, now]);
+    let total = 0;
+    for (let i = 1; i < trail.length; i++) total += seg(trail[i - 1], trail[i]);
+    while (trail.length > 1 && total > TRAIL_LEN) {  // recorta por detrás; el desfase deja las rayas quietas
+      const [a, b] = trail, d = seg(a, b), over = total - TRAIL_LEN;
+      if (d <= over) { trail.shift(); total -= d; trailOffset += d; }
+      else { a[0] += (b[0] - a[0]) * over / d; a[1] += (b[1] - a[1]) * over / d; total -= over; trailOffset += over; }
+    }
+    while (trail.length && now - trail[0][2] > TRAIL_LIFE) {
+      if (trail.length > 1) trailOffset += seg(trail[0], trail[1]);
+      trail.shift();
+    }
+    trailPath.setAttribute('d', trail.length > 1 ? 'M' + trail.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join('L') : '');
+    trailPath.style.strokeDashoffset = trailOffset;
+    if (!trail.length && now > trailUntil) { clearInterval(trailTimer); trailTimer = null; }
+  }
+  function startTrail() {
+    trailUntil = Date.now() + 1000;
+    if (!trailTimer) trailTimer = setInterval(trailTick, 16);  // setInterval: aquí rAF no corre
+  }
+  function stopTrail() {
+    clearInterval(trailTimer); trailTimer = null; trail = []; trailPath.setAttribute('d', '');
+  }
+
+  function turnTo(a) {  // gira por el camino corto
+    while (a - angle > 180) a -= 360;
+    while (a - angle < -180) a += 360;
+    angle = a; rot.style.transform = `rotate(${angle}deg)`;
+  }
+  function moveCursor(x, y, from, face) {
+    if (!cursorOn) {  // aparece donde está tu ratón y vuela hasta el objetivo
+      cursor.style.transition = 'none';
+      cursor.style.transform = `translate(${from[0]}px, ${from[1]}px)`;
+      cursor.getBoundingClientRect();
+      cursor.style.transition = '';
+      cursor.classList.add('show'); cursorOn = true; pos = from;
+    }
+    const dx = x - pos[0], dy = y - pos[1];
+    if (Math.hypot(dx, dy) > 12) turnTo(Math.atan2(dy, dx) * 180 / Math.PI);  // mira hacia donde vuela
+    pos = [x, y];
+    const id = ++moveId;
+    if (face) setTimeout(() => {  // al llegar, apunta a lo que señala
+      if (id === moveId) turnTo(Math.atan2(face[1] - y, face[0] - x) * 180 / Math.PI);
+    }, 820);
+    // setTimeout y no requestAnimationFrame: macOS no anima rAF en una ventana transparente a pantalla completa
+    setTimeout(() => { cursor.style.transform = `translate(${x}px, ${y}px)`; }, 30);
+    startTrail();
+  }
+  function dropOld() {  // solo queda la última marca: las anteriores se desvanecen y se borran
+    const old = marks; marks = [];
+    old.forEach(m => m.classList.add('fade'));
+    setTimeout(() => old.forEach(m => m.remove()), 600);
+  }
+  function addBubble(text, x, y, below) {
+    if (!text) return null;
+    const b = document.createElement('div'); b.className = 'bubble'; b.textContent = text;
+    document.body.appendChild(b);
+    const w = b.offsetWidth, h = b.offsetHeight;
+    const left = Math.max(8, Math.min(innerWidth - w - 8, x));
+    const top = below ? y + 10 : y - h - 10;
+    b.style.left = left + 'px'; b.style.top = Math.max(8, Math.min(innerHeight - h - 8, top)) + 'px';
+    return b;
+  }
+  function reveal(els) { setTimeout(() => els.forEach(e => e && e.classList.add('on')), 650); marks.push(...els.filter(Boolean)); }
+
+  window.pointer = {
+    box(x, y, w, h, text, from) {
+      dropOld(); moveCursor(x + w + 4, y + h + 4, from, [x + w / 2, y + h / 2]);  // fuera de la esquina, mirando al centro
+      const rect = { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' };
+      const s = document.createElement('div'); s.className = 'spot';
+      const d = document.createElement('div'); d.className = 'box';
+      Object.assign(s.style, rect); Object.assign(d.style, rect);
+      document.body.append(s, d);
+      setTimeout(() => s.classList.remove('on'), 2600);  // el foco dura un momento; el recuadro se queda
+      const below = y < 60;
+      reveal([s, d, addBubble(text, x, below ? y + h : y, below)]);
+    },
+    point(x, y, text, from) {
+      dropOld(); moveCursor(x, y, from, [x - 10, y - 10]);  // al llegar, postura de ratón: punta arriba a la izquierda
+      const r = document.createElement('div'); r.className = 'ring';
+      Object.assign(r.style, { left: x + 'px', top: y + 'px' });
+      document.body.appendChild(r);
+      reveal([r, addBubble(text, x + 18, y - 20, false)]);
+    },
+    tap(x, y, from) {  // clic: el cursor vuela hasta ahí, destella y el destello se borra solo
+      dropOld(); moveCursor(x, y, from, [x - 10, y - 10]);
+      const id = moveId;  // al llegar se pliega un instante, como si aterrizara (justo cuando Jarvis pulsa)
+      setTimeout(() => { if (id === moveId) cursor.classList.add('click'); }, 780);
+      setTimeout(() => cursor.classList.remove('click'), 1250);
+      const r = document.createElement('div'); r.className = 'ring';
+      Object.assign(r.style, { left: x + 'px', top: y + 'px' });
+      document.body.appendChild(r);
+      setTimeout(() => r.classList.add('on'), 650);
+      setTimeout(() => r.classList.add('fade'), 1500);
+      setTimeout(() => r.remove(), 2100);
+    },
+    move(x, y, from) {  // desplazar la vista: vuela hasta ahí y se queda mientras se mueve el contenido
+      dropOld(); moveCursor(x, y, from, [x - 10, y - 10]);
+    },
+    clear() {
+      dropOld(); stopTrail();
+      cursor.classList.remove('show', 'click'); cursorOn = false;
+    },
+  };
+</script>
+</body>
+</html>
